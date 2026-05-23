@@ -41,6 +41,7 @@ public class BlogCommentsServiceImpl extends ServiceImpl<BlogCommentsMapper, Blo
         }
         comment.setUserId(user.getId());
         comment.setParentId(comment.getParentId() == null ? 0L : comment.getParentId());
+        comment.setAnswerId(comment.getAnswerId() == null ? 0L : comment.getAnswerId());
         comment.setLiked(0);
         comment.setStatus(false);
         comment.setCreateTime(LocalDateTime.now());
