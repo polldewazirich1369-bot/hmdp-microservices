@@ -16,6 +16,7 @@ import com.hmdp.service.IFollowService;
 import com.hmdp.service.IUserService;
 import com.hmdp.utils.SystemConstants;
 import com.hmdp.utils.UserHolder;
+import com.hmdp.utils.UvHelper;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.stereotype.Service;
@@ -50,6 +51,9 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements IB
     @Resource
     private IFollowService followService;
 
+    @Resource
+    private UvHelper uvHelper;
+
     @Override
     public Result queryHotBlog(Integer current) {
         // 根据用户查询
@@ -67,7 +71,7 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements IB
     }
 
     @Override
-    public Result queryBlogById(Long id) {
+    public Result queryBlogById(Long id, String visitorKey) {
         // 1.查询blog
         Blog blog = getById(id);
         if (blog == null) {
@@ -77,6 +81,8 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements IB
         queryBlogUser(blog);
         // 3.查询blog是否被点赞
         isBlogLiked(blog);
+        uvHelper.recordBlogUv(id, visitorKey);
+        blog.setUv(uvHelper.countBlogUv(id));
         return Result.ok(blog);
     }
 

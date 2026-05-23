@@ -9,6 +9,7 @@ import com.hmdp.mapper.ShopMapper;
 import com.hmdp.service.IShopService;
 import com.hmdp.utils.CacheClient;
 import com.hmdp.utils.SystemConstants;
+import com.hmdp.utils.UvHelper;
 import org.redisson.api.RBloomFilter;
 import org.redisson.api.RedissonClient;
 import org.springframework.data.geo.Distance;
@@ -48,8 +49,11 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IS
     @Resource
     private RedissonClient redissonClient;
 
+    @Resource
+    private UvHelper uvHelper;
+
     @Override
-    public Result queryById(Long id) {
+    public Result queryById(Long id, String visitorKey) {
         RBloomFilter<Long> bloomFilter = redissonClient.getBloomFilter(SHOP_BLOOM_FILTER);
         if (bloomFilter.isExists() && !bloomFilter.contains(id)) {
             return Result.fail("店铺不存在！");
@@ -58,6 +62,8 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IS
         if (shop == null) {
             return Result.fail("店铺不存在！");
         }
+        uvHelper.recordShopUv(id, visitorKey);
+        shop.setUv(uvHelper.countShopUv(id));
         return Result.ok(shop);
     }
 

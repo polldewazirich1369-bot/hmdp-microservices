@@ -5,7 +5,10 @@ import cn.hutool.core.util.BooleanUtil;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.hmdp.dto.Result;
 import com.hmdp.entity.VoucherOrder;
+import com.hmdp.enums.UserRole;
 import com.hmdp.mapper.VoucherOrderMapper;
+import com.hmdp.dto.UserDTO;
+import com.hmdp.utils.UserHolder;
 import com.hmdp.service.ISeckillVoucherService;
 import com.hmdp.service.IVoucherOrderService;
 import com.hmdp.utils.RateLimitHelper;
@@ -20,6 +23,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.connection.stream.*;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.data.redis.connection.stream.StreamRecords;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +31,7 @@ import javax.annotation.PostConstruct;
 import javax.annotation.Resource;
 import java.time.Duration;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -86,33 +91,21 @@ public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, Vou
         SECKILL_ORDER_EXECUTOR.submit(new VoucherOrderHandler());
     }
 
-    private class VoucherOrderHandler implements Runnable{
-        private final String queueName = "stream.orders";
+    private class VoucherOrderHandler implements Runnable {
         @Override
         public void run() {
             while (true) {
                 try {
-                    // 0.初始化stream
                     initStream();
-                    // 1.获取消息队列中的订单信息 XREADGROUP GROUP g1 c1 COUNT 1 BLOCK 2000 STREAMS s1 >
                     List<MapRecord<String, Object, Object>> list = stringRedisTemplate.opsForStream().read(
-                            Consumer.from("g1", "c1"),
+                            Consumer.from(STREAM_ORDERS_GROUP, "c1"),
                             StreamReadOptions.empty().count(1).block(Duration.ofSeconds(2)),
-                            StreamOffset.create(queueName, ReadOffset.lastConsumed())
+                            StreamOffset.create(STREAM_ORDERS, ReadOffset.lastConsumed())
                     );
-                    // 2.判断订单信息是否为空
                     if (list == null || list.isEmpty()) {
-                        // 如果为null，说明没有消息，继续下一次循环
                         continue;
                     }
-                    // 解析数据
-                    MapRecord<String, Object, Object> record = list.get(0);
-                    Map<Object, Object> value = record.getValue();
-                    VoucherOrder voucherOrder = BeanUtil.fillBeanWithMap(value, new VoucherOrder(), true);
-                    // 3.创建订单
-                    handleVoucherOrder(voucherOrder);
-                    // 4.确认消息 XACK stream.orders g1 id
-                    stringRedisTemplate.opsForStream().acknowledge(queueName, "g1", record.getId());
+                    processOrderRecord(list.get(0), false);
                 } catch (Exception e) {
                     log.error("处理订单异常", e);
                     handlePendingList();
@@ -120,21 +113,18 @@ public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, Vou
             }
         }
 
-        public void initStream(){
-            Boolean exists = stringRedisTemplate.hasKey(queueName);
+        public void initStream() {
+            Boolean exists = stringRedisTemplate.hasKey(STREAM_ORDERS);
             if (BooleanUtil.isFalse(exists)) {
                 log.info("stream不存在，开始创建stream");
-                // 不存在，需要创建
-                stringRedisTemplate.opsForStream().createGroup(queueName, ReadOffset.latest(), "g1");
+                stringRedisTemplate.opsForStream().createGroup(STREAM_ORDERS, ReadOffset.latest(), STREAM_ORDERS_GROUP);
                 log.info("stream和group创建完毕");
                 return;
             }
-            // stream存在，判断group是否存在
-            StreamInfo.XInfoGroups groups = stringRedisTemplate.opsForStream().groups(queueName);
-            if(groups.isEmpty()){
+            StreamInfo.XInfoGroups groups = stringRedisTemplate.opsForStream().groups(STREAM_ORDERS);
+            if (groups.isEmpty()) {
                 log.info("group不存在，开始创建group");
-                // group不存在，创建group
-                stringRedisTemplate.opsForStream().createGroup(queueName, ReadOffset.latest(), "g1");
+                stringRedisTemplate.opsForStream().createGroup(STREAM_ORDERS, ReadOffset.latest(), STREAM_ORDERS_GROUP);
                 log.info("group创建完毕");
             }
         }
@@ -142,30 +132,58 @@ public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, Vou
         private void handlePendingList() {
             while (true) {
                 try {
-                    // 1.获取消息队列中的订单信息 XREADGROUP GROUP g1 c1 COUNT 1 STREAMS s1 0
                     List<MapRecord<String, Object, Object>> list = stringRedisTemplate.opsForStream().read(
-                            Consumer.from("g1", "c1"),
+                            Consumer.from(STREAM_ORDERS_GROUP, "c1"),
                             StreamReadOptions.empty().count(1),
-                            StreamOffset.create(queueName, ReadOffset.from("0"))
+                            StreamOffset.create(STREAM_ORDERS, ReadOffset.from("0"))
                     );
-                    // 2.判断订单信息是否为空
                     if (list == null || list.isEmpty()) {
-                        // 如果为null，说明没有消息，继续下一次循环
                         break;
                     }
-                    // 解析数据
-                    MapRecord<String, Object, Object> record = list.get(0);
-                    Map<Object, Object> value = record.getValue();
-                    VoucherOrder voucherOrder = BeanUtil.fillBeanWithMap(value, new VoucherOrder(), true);
-                    // 3.创建订单
-                    handleVoucherOrder(voucherOrder);
-                    // 4.确认消息 XACK stream.orders g1 id
-                    stringRedisTemplate.opsForStream().acknowledge(queueName, "g1", record.getId());
+                    processOrderRecord(list.get(0), true);
                 } catch (Exception e) {
-                    log.error("处理订单异常", e);
+                    log.error("处理 pending 订单异常", e);
+                    break;
                 }
             }
         }
+    }
+
+    private void processOrderRecord(MapRecord<String, Object, Object> record, boolean fromPending) {
+        Map<Object, Object> value = record.getValue();
+        VoucherOrder voucherOrder = BeanUtil.fillBeanWithMap(value, new VoucherOrder(), true);
+        try {
+            handleVoucherOrder(voucherOrder);
+            stringRedisTemplate.opsForStream().acknowledge(STREAM_ORDERS, STREAM_ORDERS_GROUP, record.getId());
+            stringRedisTemplate.delete(STREAM_RETRY_KEY + record.getId());
+        } catch (Exception e) {
+            log.error("订单落库失败 orderId={}", voucherOrder.getId(), e);
+            if (fromPending) {
+                handleRetryOrDlq(record, e.getMessage());
+            }
+        }
+    }
+
+    private void handleRetryOrDlq(MapRecord<String, Object, Object> record, String errorMsg) {
+        String retryKey = STREAM_RETRY_KEY + record.getId();
+        Long retries = stringRedisTemplate.opsForValue().increment(retryKey);
+        if (retries != null && retries == 1) {
+            stringRedisTemplate.expire(retryKey, Duration.ofHours(1));
+        }
+        if (retries != null && retries >= STREAM_MAX_RETRIES) {
+            moveToDlq(record, errorMsg);
+            stringRedisTemplate.opsForStream().acknowledge(STREAM_ORDERS, STREAM_ORDERS_GROUP, record.getId());
+            stringRedisTemplate.delete(retryKey);
+            log.warn("订单消息超过重试上限，已转入 DLQ: {}", record.getId());
+        }
+    }
+
+    private void moveToDlq(MapRecord<String, Object, Object> record, String errorMsg) {
+        Map<Object, Object> payload = new HashMap<>(record.getValue());
+        payload.put("error", errorMsg);
+        payload.put("sourceId", record.getId().getValue());
+        stringRedisTemplate.opsForStream().add(
+                StreamRecords.mapBacked(payload).withStreamKey(STREAM_ORDERS_DLQ));
     }
 
     private void handleVoucherOrder(VoucherOrder voucherOrder) {
@@ -216,6 +234,23 @@ public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, Vou
         }
         seckillSuccessCounter.increment();
         return Result.ok(orderId);
+    }
+
+    @Override
+    public Result queryOrderById(Long orderId) {
+        VoucherOrder order = getById(orderId);
+        if (order == null) {
+            return Result.fail("订单不存在");
+        }
+        UserDTO user = UserHolder.getUser();
+        if (user == null) {
+            return Result.fail("未登录");
+        }
+        boolean isAdmin = UserRole.ADMIN.name().equals(user.getRole());
+        if (!isAdmin && !order.getUserId().equals(user.getId())) {
+            return Result.fail("无权查看该订单");
+        }
+        return Result.ok(order);
     }
 
     @Override

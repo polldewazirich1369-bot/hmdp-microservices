@@ -30,7 +30,10 @@ docker compose up -d
 - MySQL `127.0.0.1:3307`，库名 `hmdp`，账号 `root/root`
 - Redis `127.0.0.1:16379`，密码 `123456`
 
-首次部署需执行角色迁移：`sql/02_add_user_role.sql`
+首次部署需执行迁移脚本：
+
+- `sql/02_add_user_role.sql` — 用户角色
+- `sql/04_voucher_order_unique.sql` — 秒杀订单幂等唯一索引（可选）
 
 ### 2. 后端
 
@@ -67,8 +70,8 @@ nginx.exe
 ## 核心亮点
 
 - JWT + Redis 混合认证，支持服务端踢人与 Token 续期
-- 秒杀 Lua 预扣 + Stream 异步落库 + 幂等 + 分层限流
-- 缓存穿透/击穿/雪崩组合策略 + Bloom Filter
+- 秒杀 Lua 预扣 + Stream 异步落库 + DLQ + 订单轮询
+- 缓存穿透/击穿/雪崩组合策略 + Bloom Filter + HyperLogLog UV
 - RBAC 轻量角色鉴权（USER / MERCHANT / ADMIN）
 - Blog 评论、GEO 附近店铺、关注 Feed 等完整业务
 

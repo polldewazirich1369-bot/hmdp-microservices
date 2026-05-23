@@ -38,22 +38,33 @@ flowchart TB
 2. Lua 脚本预扣 Redis 库存 + 去重
 3. XADD 写入 `stream.orders`
 4. 后台消费者异步落库（Redisson 锁 + 幂等 + 乐观锁）
+5. Pending 重试超过 3 次转入 `stream.orders:dlq`
+6. 客户端轮询 `GET /voucher-order/{orderId}` 查单
 
-## 5. 可观测性
+## 5. UV 统计（HyperLogLog）
+
+- 店铺详情 / 笔记详情访问时 `PFADD shop:uv:{id}` / `blog:uv:{id}`
+- 响应体附带 `uv` 字段（`PFCOUNT` 近似值）
+- 访客标识：登录用户 `u:{userId}`，匿名 `ip:{remoteAddr}`
+
+## 6. 可观测性
 
 - **Knife4j**：`/doc.html`
 - **Actuator**：`/actuator/health`、`/actuator/prometheus`
 - **自定义指标**：`hmdp.seckill.success` / `hmdp.seckill.fail`
 
-## 6. 相对原版改进清单
+## 7. 相对原版改进清单
 
 - [x] JWT + Redis 混合认证，支持服务端登出
-- [x] 秒杀全链路接通（库存预热、Stream 消费、幂等落库）
+- [x] 秒杀全链路接通（库存预热、Stream 消费、幂等落库、DLQ）
 - [x] 缓存四件套落地（穿透/击穿/雪崩/预热）
 - [x] Blog 评论 CRUD
 - [x] RBAC 角色鉴权 + 写接口保护
 - [x] 验证码/秒杀分层限流
 - [x] Bloom Filter 防穿透
+- [x] HyperLogLog 店铺/笔记 UV 统计
+- [x] 秒杀订单查询 API + 用户券唯一索引
 - [x] Bean Validation + 统一异常
 - [x] Knife4j + Actuator + Prometheus 指标
 - [x] Docker Compose 一键中间件
+- [x] 上传目录可配置 + 文件类型/大小校验

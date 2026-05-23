@@ -27,6 +27,15 @@ public class RedisConstants {
 
     public static final String SHOP_BLOOM_FILTER = "shop:bloom";
 
+    public static final String SHOP_UV_KEY = "shop:uv:";
+    public static final String BLOG_UV_KEY = "blog:uv:";
+
+    public static final String STREAM_ORDERS = "stream.orders";
+    public static final String STREAM_ORDERS_DLQ = "stream.orders:dlq";
+    public static final String STREAM_ORDERS_GROUP = "g1";
+    public static final String STREAM_RETRY_KEY = "stream:retry:";
+    public static final int STREAM_MAX_RETRIES = 3;
+
     public static final String LIMIT_CODE_PHONE_KEY = "limit:code:phone:";
     public static final long LIMIT_CODE_PHONE_SECONDS = 60L;
     public static final String LIMIT_CODE_IP_KEY = "limit:code:ip:";

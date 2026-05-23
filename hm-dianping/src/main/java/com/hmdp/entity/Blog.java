@@ -93,5 +93,6 @@ public class Blog implements Serializable {
      */
     private LocalDateTime updateTime;
 
-
+    @TableField(exist = false)
+    private Long uv;
 }
