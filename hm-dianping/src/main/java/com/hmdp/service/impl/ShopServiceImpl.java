@@ -9,6 +9,8 @@ import com.hmdp.mapper.ShopMapper;
 import com.hmdp.service.IShopService;
 import com.hmdp.utils.CacheClient;
 import com.hmdp.utils.SystemConstants;
+import org.redisson.api.RBloomFilter;
+import org.redisson.api.RedissonClient;
 import org.springframework.data.geo.Distance;
 import org.springframework.data.geo.GeoResult;
 import org.springframework.data.geo.GeoResults;
@@ -43,8 +45,15 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IS
     @Resource
     private CacheClient cacheClient;
 
+    @Resource
+    private RedissonClient redissonClient;
+
     @Override
     public Result queryById(Long id) {
+        RBloomFilter<Long> bloomFilter = redissonClient.getBloomFilter(SHOP_BLOOM_FILTER);
+        if (bloomFilter.isExists() && !bloomFilter.contains(id)) {
+            return Result.fail("店铺不存在！");
+        }
         Shop shop = queryShopFromCache(id);
         if (shop == null) {
             return Result.fail("店铺不存在！");
@@ -67,6 +76,7 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IS
     public Result saveShop(Shop shop) {
         save(shop);
         syncShopGeo(shop);
+        redissonClient.getBloomFilter(SHOP_BLOOM_FILTER).add(shop.getId());
         return Result.ok(shop.getId());
     }
 

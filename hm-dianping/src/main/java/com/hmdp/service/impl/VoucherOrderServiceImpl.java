@@ -8,6 +8,7 @@ import com.hmdp.entity.VoucherOrder;
 import com.hmdp.mapper.VoucherOrderMapper;
 import com.hmdp.service.ISeckillVoucherService;
 import com.hmdp.service.IVoucherOrderService;
+import com.hmdp.utils.RateLimitHelper;
 import com.hmdp.utils.RedisIdWorker;
 import com.hmdp.utils.UserHolder;
 import lombok.extern.slf4j.Slf4j;
@@ -29,6 +30,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+
+import static com.hmdp.utils.RedisConstants.*;
 
 /**
  * <p>
@@ -57,6 +60,9 @@ public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, Vou
     @Lazy
     @Resource
     private IVoucherOrderService voucherOrderService;
+
+    @Resource
+    private RateLimitHelper rateLimitHelper;
 
     private static final DefaultRedisScript<Long> SECKILL_SCRIPT;
 
@@ -180,6 +186,12 @@ public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, Vou
     @Override
     public Result seckillVoucher(Long voucherId) {
         Long userId = UserHolder.getUser().getId();
+        if (!rateLimitHelper.tryAcquire(LIMIT_SECKILL_GLOBAL_KEY, LIMIT_SECKILL_GLOBAL_MAX, LIMIT_SECKILL_GLOBAL_WINDOW_SECONDS)) {
+            return Result.fail("秒杀太火爆了，请稍后再试");
+        }
+        if (!rateLimitHelper.tryAcquire(LIMIT_SECKILL_USER_KEY + userId, LIMIT_SECKILL_USER_MAX, LIMIT_SECKILL_USER_WINDOW_SECONDS)) {
+            return Result.fail("操作太频繁，请稍后再试");
+        }
         long orderId = redisIdWorker.nextId("order");
         // 1.执行lua脚本
         Long result = stringRedisTemplate.execute(

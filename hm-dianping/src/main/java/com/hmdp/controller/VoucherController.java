@@ -1,8 +1,10 @@
 package com.hmdp.controller;
 
 
+import com.hmdp.annotation.RequireRole;
 import com.hmdp.dto.Result;
 import com.hmdp.entity.Voucher;
+import com.hmdp.enums.UserRole;
 import com.hmdp.service.IVoucherService;
 import org.springframework.web.bind.annotation.*;
 
@@ -29,6 +31,7 @@ public class VoucherController {
      * @return 优惠券id
      */
     @PostMapping
+    @RequireRole({UserRole.MERCHANT, UserRole.ADMIN})
     public Result addVoucher(@RequestBody Voucher voucher) {
         voucherService.save(voucher);
         return Result.ok(voucher.getId());
@@ -40,6 +43,7 @@ public class VoucherController {
      * @return 优惠券id
      */
     @PostMapping("seckill")
+    @RequireRole({UserRole.MERCHANT, UserRole.ADMIN})
     public Result addSeckillVoucher(@RequestBody Voucher voucher) {
         voucherService.addSeckillVoucher(voucher);
         return Result.ok(voucher.getId());

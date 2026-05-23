@@ -2,7 +2,9 @@ package com.hmdp.controller;
 
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
+import com.hmdp.annotation.RequireRole;
 import com.hmdp.dto.Result;
+import com.hmdp.enums.UserRole;
 import com.hmdp.utils.SystemConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
@@ -18,6 +20,7 @@ import java.util.UUID;
 public class UploadController {
 
     @PostMapping("blog")
+    @RequireRole({UserRole.MERCHANT, UserRole.ADMIN})
     public Result uploadImage(@RequestParam("file") MultipartFile image) {
         try {
             // 获取原始文件名称
@@ -35,6 +38,7 @@ public class UploadController {
     }
 
     @GetMapping("/blog/delete")
+    @RequireRole({UserRole.MERCHANT, UserRole.ADMIN})
     public Result deleteBlogImg(@RequestParam("name") String filename) {
         File file = new File(SystemConstants.IMAGE_UPLOAD_DIR, filename);
         if (file.isDirectory()) {

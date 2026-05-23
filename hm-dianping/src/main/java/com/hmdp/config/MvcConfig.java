@@ -2,6 +2,7 @@ package com.hmdp.config;
 
 import com.hmdp.utils.LoginInterceptor;
 import com.hmdp.utils.RefreshTokenInterceptor;
+import com.hmdp.utils.RoleInterceptor;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -14,21 +15,13 @@ public class MvcConfig implements WebMvcConfigurer {
     @Resource
     private RefreshTokenInterceptor refreshTokenInterceptor;
 
+    @Resource
+    private RoleInterceptor roleInterceptor;
+
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(new LoginInterceptor())
-                .excludePathPatterns(
-                        "/shop/**",
-                        "/voucher/**",
-                        "/shop-type/**",
-                        "/upload/**",
-                        "/blog/hot",
-                        "/blog/{id}",
-                        "/blog/likes/**",
-                        "/blog-comments/of/**",
-                        "/user/code",
-                        "/user/login"
-                ).order(1);
         registry.addInterceptor(refreshTokenInterceptor).addPathPatterns("/**").order(0);
+        registry.addInterceptor(new LoginInterceptor()).addPathPatterns("/**").order(1);
+        registry.addInterceptor(roleInterceptor).addPathPatterns("/**").order(2);
     }
 }

@@ -12,7 +12,9 @@ import com.hmdp.dto.UserDTO;
 import com.hmdp.entity.User;
 import com.hmdp.mapper.UserMapper;
 import com.hmdp.service.IUserService;
+import com.hmdp.enums.UserRole;
 import com.hmdp.utils.JwtUtil;
+import com.hmdp.utils.RateLimitHelper;
 import com.hmdp.utils.RegexUtils;
 import com.hmdp.utils.UserHolder;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +23,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Resource;
+import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpSession;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -50,22 +53,27 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
     @Resource
     private JwtUtil jwtUtil;
 
+    @Resource
+    private RateLimitHelper rateLimitHelper;
+
     @Override
-    public Result sendCode(String phone, HttpSession session) {
+    public Result sendCode(String phone, HttpSession session, HttpServletRequest request) {
         // 1.校验手机号
         if (RegexUtils.isPhoneInvalid(phone)) {
-            // 2.如果不符合，返回错误信息
             return Result.fail("手机号格式错误！");
+        }
+        String clientIp = request.getRemoteAddr();
+        if (!rateLimitHelper.tryAcquireSmsCode(phone, clientIp)) {
+            return Result.fail("发送太频繁，请稍后再试");
         }
         // 3.符合，生成验证码
         String code = RandomUtil.randomNumbers(6);
 
-        // 4.保存验证码到 session
+        // 4.保存验证码到 redis
         stringRedisTemplate.opsForValue().set(LOGIN_CODE_KEY + phone, code, LOGIN_CODE_TTL, TimeUnit.MINUTES);
 
-        // 5.发送验证码
-        log.debug("发送短信验证码成功，验证码：{}", code);
-        // 返回ok
+        // 5.模拟发送验证码（生产环境对接短信网关，禁止打印明文）
+        log.debug("短信验证码已发送至 {}", phone);
         return Result.ok();
     }
 
@@ -91,8 +99,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
 
         // 5.判断用户是否存在
         if (user == null) {
-            // 6.不存在，创建新用户并保存
             user = createUserWithPhone(phone);
+        }
+        if (StrUtil.isBlank(user.getRole())) {
+            user.setRole(UserRole.USER.name());
         }
 
         // 7.保存用户信息到 redis，并签发 JWT
@@ -188,7 +198,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         User user = new User();
         user.setPhone(phone);
         user.setNickName(USER_NICK_NAME_PREFIX + RandomUtil.randomString(10));
-        // 2.保存用户
+        user.setRole(UserRole.USER.name());
         save(user);
         return user;
     }

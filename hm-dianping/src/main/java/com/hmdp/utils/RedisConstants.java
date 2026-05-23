@@ -24,4 +24,19 @@ public class RedisConstants {
     public static final Long CACHE_SHOP_TYPE_TTL = 30L;
     public static final String CACHE_HOT_SHOP_KEY = "cache:shop:hot:";
     public static final Long CACHE_HOT_SHOP_LOGICAL_TTL = 30L;
+
+    public static final String SHOP_BLOOM_FILTER = "shop:bloom";
+
+    public static final String LIMIT_CODE_PHONE_KEY = "limit:code:phone:";
+    public static final long LIMIT_CODE_PHONE_SECONDS = 60L;
+    public static final String LIMIT_CODE_IP_KEY = "limit:code:ip:";
+    public static final int LIMIT_CODE_IP_MAX = 10;
+    public static final long LIMIT_CODE_IP_WINDOW_SECONDS = 60L;
+
+    public static final String LIMIT_SECKILL_USER_KEY = "limit:seckill:user:";
+    public static final int LIMIT_SECKILL_USER_MAX = 1;
+    public static final long LIMIT_SECKILL_USER_WINDOW_SECONDS = 1L;
+    public static final String LIMIT_SECKILL_GLOBAL_KEY = "limit:seckill:global";
+    public static final int LIMIT_SECKILL_GLOBAL_MAX = 500;
+    public static final long LIMIT_SECKILL_GLOBAL_WINDOW_SECONDS = 1L;
 }
