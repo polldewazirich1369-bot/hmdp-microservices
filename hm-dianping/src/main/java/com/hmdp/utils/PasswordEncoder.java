@@ -14,6 +14,12 @@ public class PasswordEncoder {
         // 加密
         return encode(password,salt);
     }
+
+    /** 固定盐，仅用于开发/测试账号初始化脚本 */
+    public static String encodeForSeed(String password) {
+        return encode(password, "hmdp_dev_seed_salt_v1");
+    }
+
     private static String encode(String password, String salt) {
         // 加密
         return salt + "@" + DigestUtils.md5DigestAsHex((password + salt).getBytes(StandardCharsets.UTF_8));

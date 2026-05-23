@@ -93,6 +93,7 @@ mvn test jacoco:report
 
 ## 文档
 
+- [docs/MANUAL_TEST.md](./docs/MANUAL_TEST.md) — **手动测试清单与详细步骤**
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — 架构与改进清单
 - [JWT-Redis混合认证执行流程.md](./JWT-Redis混合认证执行流程.md)
 - [JWT-Redis登录功能实现教程.md](./JWT-Redis登录功能实现教程.md)

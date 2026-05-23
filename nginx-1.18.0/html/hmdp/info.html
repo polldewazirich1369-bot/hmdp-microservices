@@ -26,6 +26,19 @@
       .el-tabs__content {
           height: 90%;
       }
+      .sign-panel {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          margin: 0 15px 10px;
+          padding: 12px 15px;
+          background: linear-gradient(135deg, #fff7f2, #fff);
+          border-radius: 8px;
+          border: 1px solid #ffe0d0;
+      }
+      .sign-title { font-size: 15px; color: #333; font-weight: bold; }
+      .sign-desc { font-size: 12px; color: #888; margin-top: 4px; }
+      .sign-desc strong { color: #f63; font-size: 16px; }
   </style>
 
 </head>
@@ -52,8 +65,17 @@
     </div>
   </div>
   <div class="introduce">
-    <span v-if="info.introduce"></span>
-    <span v-else>添加个人简介，让大家更好的认识你 <i class="el-icon-edit"></i></span>
+    <span v-if="info.introduce">{{info.introduce}}</span>
+    <span v-else @click="toEdit">添加个人简介，让大家更好的认识你 <i class="el-icon-edit"></i></span>
+  </div>
+  <div class="sign-panel">
+    <div class="sign-info">
+      <div class="sign-title"><i class="el-icon-date"></i> 每日签到</div>
+      <div class="sign-desc">本月连续签到 <strong>{{signCount}}</strong> 天（BitMap 存储）</div>
+    </div>
+    <el-button type="warning" size="small" :disabled="signedToday" @click="doSign">
+      {{ signedToday ? '今日已签' : '签到' }}
+    </el-button>
   </div>
   <div class="content">
     <el-tabs v-model="activeName" @tab-click="handleClick">
@@ -115,9 +137,12 @@
       },
       count: 5,
       isReachBottom: false,
+      signCount: 0,
+      signedToday: false,
     },
     created() {
       this.queryUser();
+      this.querySignCount();
     },
     methods: {
       load() {
@@ -187,12 +212,33 @@
       logout() {
         axios.post("/user/logout")
           .then(() => {
-            // 清理session
             sessionStorage.removeItem("token")
-            // 跳转
-            location.href = "/"
+            sessionStorage.removeItem("refreshToken")
+            location.href = "/login.html"
           })
           .catch(this.$message.error)
+      },
+      querySignCount() {
+        axios.get("/user/sign/count")
+          .then(({data}) => {
+            this.signCount = data.continuousCount || 0;
+            this.signedToday = !!data.signedToday;
+          })
+          .catch(err => console.log("sign status error", err));
+      },
+      doSign() {
+        axios.post("/user/sign")
+          .then(({data}) => {
+            if (data) {
+              this.signCount = data.continuousCount || 0;
+              this.signedToday = !!data.signedToday;
+            } else {
+              this.signedToday = true;
+              this.querySignCount();
+            }
+            this.$message.success("签到成功");
+          })
+          .catch(err => this.$message.error(err));
       },
       handleClick(r) {
         if (r.name === '4') {

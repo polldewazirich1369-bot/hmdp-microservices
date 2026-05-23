@@ -6,6 +6,8 @@ import com.hmdp.dto.Result;
 import com.hmdp.entity.Voucher;
 import com.hmdp.enums.UserRole;
 import com.hmdp.service.IVoucherService;
+import io.swagger.annotations.Api;
+import io.swagger.annotations.ApiOperation;
 import org.springframework.web.bind.annotation.*;
 
 import javax.annotation.Resource;
@@ -20,6 +22,7 @@ import javax.annotation.Resource;
  */
 @RestController
 @RequestMapping("/voucher")
+@Api(tags = "优惠券")
 public class VoucherController {
 
     @Resource
@@ -32,6 +35,7 @@ public class VoucherController {
      */
     @PostMapping
     @RequireRole({UserRole.MERCHANT, UserRole.ADMIN})
+    @ApiOperation("新增普通券（MERCHANT/ADMIN）")
     public Result addVoucher(@RequestBody Voucher voucher) {
         voucherService.save(voucher);
         return Result.ok(voucher.getId());
@@ -44,6 +48,7 @@ public class VoucherController {
      */
     @PostMapping("seckill")
     @RequireRole({UserRole.MERCHANT, UserRole.ADMIN})
+    @ApiOperation("新增秒杀券（MERCHANT/ADMIN）")
     public Result addSeckillVoucher(@RequestBody Voucher voucher) {
         voucherService.addSeckillVoucher(voucher);
         return Result.ok(voucher.getId());

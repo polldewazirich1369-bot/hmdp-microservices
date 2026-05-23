@@ -53,7 +53,7 @@ public class UserController {
      * @param loginForm 登录参数，包含手机号、验证码；或者手机号、密码
      */
     @PostMapping("/login")
-    @ApiOperation("短信验证码登录")
+    @ApiOperation("登录（验证码或密码）")
     public Result login(@Valid @RequestBody LoginFormDTO loginForm, HttpSession session){
         return userService.login(loginForm, session);
     }

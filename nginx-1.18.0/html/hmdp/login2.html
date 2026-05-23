@@ -30,9 +30,9 @@
         <el-input placeholder="请输入手机号" v-model="form.phone">
         </el-input>
         <div style="height: 5px"></div>
-        <el-input placeholder="请输入密码" v-model="form.password">
+        <el-input placeholder="请输入密码" v-model="form.password" show-password>
         </el-input>
-        <div style="text-align: center; color: #8c939d;margin: 5px 0"><a href="javascript:void(0)">忘记密码</a></div>
+        <div style="text-align: center; color: #8c939d;margin: 5px 0">测试账号密码默认为 123456</div>
         <el-button @click="login" style="width: 100%; background-color:#f63; color: #fff;">登录</el-button>
         <div style="text-align: right; color:#333333; margin: 5px 0"><a href="/login.html">验证码登录</a></div>
       </div>
@@ -71,10 +71,14 @@
           this.$message.error("请先确认阅读用户协议！");
           return;
         }
+        if(!this.form.phone || !this.form.password){
+          this.$message.error("手机号和密码不能为空！");
+          return
+        }
         axios.post("/user/login", this.form)
           .then(({data}) => {
             util.saveTokens(data);
-            location.href = "/info.html"
+            location.href = "/index.html"
           })
           .catch(err => this.$message.error(err))
       },

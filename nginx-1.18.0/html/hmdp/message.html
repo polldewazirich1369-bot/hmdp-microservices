@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
+  <title>消息 - 黑马点评</title>
+  <link rel="stylesheet" href="./css/element.css">
+  <link href="./css/main.css" rel="stylesheet">
+  <style>
+    .msg-header { line-height: 44px; text-align: center; font-size: 18px; border-bottom: 2px solid #f63; }
+    .msg-list { padding: 10px 15px; height: calc(100vh - 120px); overflow-y: auto; }
+    .msg-item {
+      display: flex; padding: 12px 0; border-bottom: 1px solid #f0f0f0; align-items: flex-start;
+    }
+    .msg-icon {
+      width: 44px; height: 44px; border-radius: 50%; background: #fff7f2;
+      display: flex; align-items: center; justify-content: center; color: #f63; font-size: 22px;
+      flex-shrink: 0;
+    }
+    .msg-body { margin-left: 12px; flex: 1; }
+    .msg-title { font-size: 15px; font-weight: bold; margin-bottom: 4px; }
+    .msg-text { font-size: 13px; color: #666; line-height: 1.4; }
+    .msg-time { font-size: 11px; color: #bbb; margin-top: 4px; }
+    .msg-empty { text-align: center; padding: 60px 20px; color: #999; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div class="msg-header">消息</div>
+  <div class="msg-list">
+    <div class="msg-item" v-for="m in messages" :key="m.id">
+      <div class="msg-icon"><i :class="m.icon"></i></div>
+      <div class="msg-body">
+        <div class="msg-title">{{m.title}}</div>
+        <div class="msg-text">{{m.content}}</div>
+        <div class="msg-time">{{m.time}}</div>
+      </div>
+    </div>
+    <div v-if="messages.length === 0" class="msg-empty">
+      <i class="el-icon-chat-dot-round" style="font-size:48px;color:#ddd"></i>
+      <p>暂无消息</p>
+      <p style="font-size:12px">点赞、评论、关注等互动通知会出现在这里</p>
+    </div>
+  </div>
+  <foot-bar :active-btn="3"></foot-bar>
+</div>
+<script src="./js/vue.js"></script>
+<script src="./js/axios.min.js"></script>
+<script src="./js/element.js"></script>
+<script src="./js/common.js"></script>
+<script src="./js/footer.js"></script>
+<script>
+  const app = new Vue({
+    el: "#app",
+    data: {
+      messages: [
+        {
+          id: 1,
+          icon: "el-icon-bell",
+          title: "系统通知",
+          content: "欢迎使用黑马点评魔改版，后端已支持 JWT 双 Token、秒杀、评论等功能。",
+          time: "今天"
+        }
+      ]
+    }
+  });
+</script>
+</body>
+</html>

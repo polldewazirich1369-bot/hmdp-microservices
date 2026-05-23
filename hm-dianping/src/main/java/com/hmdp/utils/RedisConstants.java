@@ -44,6 +44,10 @@ public class RedisConstants {
     public static final int LIMIT_CODE_IP_MAX = 10;
     public static final long LIMIT_CODE_IP_WINDOW_SECONDS = 60L;
 
+    public static final String LIMIT_LOGIN_FAIL_KEY = "limit:login:fail:";
+    public static final int LIMIT_LOGIN_FAIL_MAX = 5;
+    public static final long LIMIT_LOGIN_FAIL_WINDOW_SECONDS = 60L;
+
     public static final String LIMIT_SECKILL_USER_KEY = "limit:seckill:user:";
     public static final int LIMIT_SECKILL_USER_MAX = 1;
     public static final long LIMIT_SECKILL_USER_WINDOW_SECONDS = 1L;

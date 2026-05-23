@@ -7,17 +7,18 @@ import com.hmdp.dto.LoginFormDTO;
 import com.hmdp.dto.LoginTokenVO;
 import com.hmdp.dto.RefreshTokenDTO;
 import com.hmdp.dto.Result;
+import com.hmdp.dto.SignStatusVO;
 import com.hmdp.entity.User;
 import com.hmdp.mapper.UserMapper;
 import com.hmdp.service.AuthTokenService;
 import com.hmdp.service.IUserService;
 import com.hmdp.enums.UserRole;
 import com.hmdp.utils.JwtUtil;
+import com.hmdp.utils.PasswordEncoder;
 import com.hmdp.utils.RateLimitHelper;
 import com.hmdp.utils.RegexUtils;
 import com.hmdp.utils.UserHolder;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.redis.connection.BitFieldSubCommands;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
@@ -26,7 +27,6 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpSession;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -80,33 +80,56 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
 
     @Override
     public Result login(LoginFormDTO loginForm, HttpSession session) {
-        // 1.校验手机号
         String phone = loginForm.getPhone();
-
         if (RegexUtils.isPhoneInvalid(phone)) {
-            // 2.如果不符合，返回错误信息
             return Result.fail("手机号格式错误！");
         }
-        // 3.从redis获取验证码并校验
+        if (StrUtil.isNotBlank(loginForm.getPassword())) {
+            return loginByPassword(phone, loginForm.getPassword());
+        }
+        if (StrUtil.isNotBlank(loginForm.getCode())) {
+            return loginByCode(phone, loginForm.getCode());
+        }
+        return Result.fail("请输入验证码或密码");
+    }
+
+    private Result loginByCode(String phone, String code) {
         String cacheCode = stringRedisTemplate.opsForValue().get(LOGIN_CODE_KEY + phone);
-        String code = loginForm.getCode();
         if (cacheCode == null || !cacheCode.equals(code)) {
-            // 不一致，报错
             return Result.fail("验证码错误");
         }
-
-        // 4.一致，根据手机号查询用户 select * from tb_user where phone = ?
         User user = query().eq("phone", phone).one();
-
-        // 5.判断用户是否存在
         if (user == null) {
             user = createUserWithPhone(phone);
         }
+        stringRedisTemplate.delete(LOGIN_CODE_KEY + phone);
+        return issueLoginTokens(user);
+    }
+
+    private Result loginByPassword(String phone, String rawPassword) {
+        if (!rateLimitHelper.tryAcquire(
+                LIMIT_LOGIN_FAIL_KEY + phone,
+                LIMIT_LOGIN_FAIL_MAX,
+                LIMIT_LOGIN_FAIL_WINDOW_SECONDS)) {
+            return Result.fail("登录失败次数过多，请稍后再试");
+        }
+        User user = query().eq("phone", phone).one();
+        if (user == null) {
+            return Result.fail("用户不存在");
+        }
+        if (StrUtil.isBlank(user.getPassword())) {
+            return Result.fail("该账号未设置密码，请使用验证码登录");
+        }
+        if (!PasswordEncoder.matches(user.getPassword(), rawPassword)) {
+            return Result.fail("手机号或密码错误");
+        }
+        return issueLoginTokens(user);
+    }
+
+    private Result issueLoginTokens(User user) {
         if (StrUtil.isBlank(user.getRole())) {
             user.setRole(UserRole.USER.name());
         }
-
-        stringRedisTemplate.delete(LOGIN_CODE_KEY + phone);
         LoginTokenVO tokens = authTokenService.issueTokenPair(user);
         return Result.ok(tokens);
     }
@@ -130,60 +153,43 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
 
     @Override
     public Result sign() {
-        // 1.获取当前登录用户
         Long userId = UserHolder.getUser().getId();
-        // 2.获取日期
         LocalDateTime now = LocalDateTime.now();
-        // 3.拼接key
         String keySuffix = now.format(DateTimeFormatter.ofPattern(":yyyyMM"));
         String key = USER_SIGN_KEY + userId + keySuffix;
-        // 4.获取今天是本月的第几天
         int dayOfMonth = now.getDayOfMonth();
-        // 5.写入Redis SETBIT key offset 1
         stringRedisTemplate.opsForValue().setBit(key, dayOfMonth - 1, true);
-        return Result.ok();
+        return Result.ok(buildSignStatus(userId, now));
     }
 
     @Override
     public Result signCount() {
-        // 1.获取当前登录用户
         Long userId = UserHolder.getUser().getId();
-        // 2.获取日期
-        LocalDateTime now = LocalDateTime.now();
-        // 3.拼接key
+        return Result.ok(buildSignStatus(userId, LocalDateTime.now()));
+    }
+
+    private SignStatusVO buildSignStatus(Long userId, LocalDateTime now) {
         String keySuffix = now.format(DateTimeFormatter.ofPattern(":yyyyMM"));
         String key = USER_SIGN_KEY + userId + keySuffix;
-        // 4.获取今天是本月的第几天
         int dayOfMonth = now.getDayOfMonth();
-        // 5.获取本月截止今天为止的所有的签到记录，返回的是一个十进制的数字 BITFIELD sign:5:202203 GET u14 0
-        List<Long> result = stringRedisTemplate.opsForValue().bitField(
-                key,
-                BitFieldSubCommands.create()
-                        .get(BitFieldSubCommands.BitFieldType.unsigned(dayOfMonth)).valueAt(0)
-        );
-        if (result == null || result.isEmpty()) {
-            // 没有任何签到结果
-            return Result.ok(0);
+        SignStatusVO status = new SignStatusVO();
+        boolean signedToday = Boolean.TRUE.equals(
+                stringRedisTemplate.opsForValue().getBit(key, dayOfMonth - 1));
+        status.setSignedToday(signedToday);
+        if (!signedToday) {
+            status.setContinuousCount(0);
+            return status;
         }
-        Long num = result.get(0);
-        if (num == null || num == 0) {
-            return Result.ok(0);
-        }
-        // 6.循环遍历
         int count = 0;
-        while (true) {
-            // 6.1.让这个数字与1做与运算，得到数字的最后一个bit位  // 判断这个bit位是否为0
-            if ((num & 1) == 0) {
-                // 如果为0，说明未签到，结束
-                break;
-            }else {
-                // 如果不为0，说明已签到，计数器+1
+        for (int i = dayOfMonth - 1; i >= 0; i--) {
+            if (Boolean.TRUE.equals(stringRedisTemplate.opsForValue().getBit(key, i))) {
                 count++;
+            } else {
+                break;
             }
-            // 把数字右移一位，抛弃最后一个bit位，继续下一个bit位
-            num >>>= 1;
         }
-        return Result.ok(count);
+        status.setContinuousCount(count);
+        return status;
     }
 
     @Override
