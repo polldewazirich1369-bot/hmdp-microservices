@@ -13,13 +13,14 @@ flowchart TB
     API --> Stream[Redis Stream 异步下单]
 ```
 
-## 2. 认证架构（JWT + Redis 混合）
+## 2. 认证架构（JWT + Redis 混合，双 Token）
 
-- 登录成功后签发 **JWT**（携带 `jti` + `userId`）
-- 用户会话快照写入 Redis：`login:token:{jti}`（Hash，TTL 30min）
-- **RefreshTokenInterceptor**：解析 JWT → 查 Redis → 写入 `UserHolder` → 续期 TTL
-- **LoginInterceptor**：非公开接口校验登录态
-- **RoleInterceptor**：写接口校验 `USER / MERCHANT / ADMIN` 角色
+- **Access Token**（JWT，15min）：携带 `jti` + `userId`，会话存 `login:token:{jti}`
+- **Refresh Token**（随机串，7d）：仅存 Redis `login:refresh:{token}`，支持轮换
+- 登录返回 `{ accessToken, refreshToken, expiresIn }`
+- `POST /user/refresh` 用 Refresh Token 换新对；登出同时删除两者
+- **RefreshTokenInterceptor**：解析 Access JWT → 查 Redis → 续期
+- **LoginInterceptor** / **RoleInterceptor**：见下文
 
 详见 [JWT-Redis混合认证执行流程.md](./JWT-Redis混合认证执行流程.md)
 
@@ -58,7 +59,8 @@ flowchart TB
 - [x] JWT + Redis 混合认证，支持服务端登出
 - [x] 秒杀全链路接通（库存预热、Stream 消费、幂等落库、DLQ）
 - [x] 缓存四件套落地（穿透/击穿/雪崩/预热）
-- [x] Blog 评论 CRUD
+- [x] Refresh Token 双 Token（Access 15min + Refresh 7d 轮换）
+- [x] Blog 二级评论（parentId 回复 + 前端嵌套展示）
 - [x] RBAC 角色鉴权 + 写接口保护
 - [x] 验证码/秒杀分层限流
 - [x] Bloom Filter 防穿透

@@ -17,7 +17,8 @@ spring:
 
 jwt:
   secret: hmdp-jwt-secret-key-change-in-prod
-  ttl-minutes: 30
+  access-ttl-minutes: 15
+  refresh-ttl-days: 7
 
 hmdp:
   upload:

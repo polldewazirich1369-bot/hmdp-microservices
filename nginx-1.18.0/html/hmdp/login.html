@@ -79,11 +79,7 @@
         }
         axios.post("/user/login", this.form)
         .then(({data}) => {
-            if(data){
-              // 保存用户信息到session
-              sessionStorage.setItem("token", data);
-            }
-            // 跳转到首页
+            util.saveTokens(data);
             location.href = "/index.html"
         })
         .catch(err => this.$message.error(err))

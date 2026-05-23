@@ -69,7 +69,7 @@ nginx.exe
 
 ## 核心亮点
 
-- JWT + Redis 混合认证，支持服务端踢人与 Token 续期
+- JWT + Redis 双 Token（Access 15min + Refresh 7d 自动续期）
 - 秒杀 Lua 预扣 + Stream 异步落库 + DLQ + 订单轮询
 - 缓存穿透/击穿/雪崩组合策略 + Bloom Filter + HyperLogLog UV
 - RBAC 轻量角色鉴权（USER / MERCHANT / ADMIN）
@@ -80,7 +80,16 @@ nginx.exe
 ```bash
 cd hm-dianping
 mvn test
+# 含 JaCoCo 覆盖率报告
+mvn test jacoco:report
+# 报告路径: target/site/jacoco/index.html
 ```
+
+当前：**25 个自动化用例**（单元 / MockMvc / 集成 E2E）；JaCoCo 行覆盖率约 **55%**（`mvn test jacoco:report` → `target/site/jacoco/index.html`）。
+
+## 压测
+
+见 [docs/LOAD_TEST.md](./docs/LOAD_TEST.md) — PowerShell 脚本或 JMeter `scripts/seckill-load-test.jmx`。
 
 ## 文档
 

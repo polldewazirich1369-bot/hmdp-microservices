@@ -19,13 +19,21 @@ public class JwtUtil {
         this.jwtProperties = jwtProperties;
     }
 
-    public String createToken(String jti, Long userId) {
+    public String createAccessToken(String jti, Long userId) {
         return Jwts.builder()
                 .setId(jti)
                 .claim("userId", userId)
+                .claim("type", "access")
                 .signWith(SignatureAlgorithm.HS256, jwtProperties.getSecret())
-                .setExpiration(new Date(System.currentTimeMillis() + jwtProperties.getTtlMinutes() * 60 * 1000))
+                .setExpiration(new Date(System.currentTimeMillis()
+                        + jwtProperties.getAccessTtlMinutes() * 60 * 1000))
                 .compact();
+    }
+
+    /** @deprecated 使用 {@link #createAccessToken} */
+    @Deprecated
+    public String createToken(String jti, Long userId) {
+        return createAccessToken(jti, userId);
     }
 
     public Claims parseToken(String token) {

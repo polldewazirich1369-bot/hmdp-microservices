@@ -39,9 +39,18 @@ public class BlogCommentsServiceImpl extends ServiceImpl<BlogCommentsMapper, Blo
         if (comment.getBlogId() == null || StrUtil.isBlank(comment.getContent())) {
             return Result.fail("评论内容不能为空");
         }
+        Long parentId = comment.getParentId() == null ? 0L : comment.getParentId();
+        if (parentId > 0) {
+            BlogComments parent = getById(parentId);
+            if (parent == null || !parent.getBlogId().equals(comment.getBlogId())) {
+                return Result.fail("回复目标不存在");
+            }
+            comment.setAnswerId(parent.getUserId());
+        } else {
+            comment.setAnswerId(comment.getAnswerId() == null ? 0L : comment.getAnswerId());
+        }
         comment.setUserId(user.getId());
-        comment.setParentId(comment.getParentId() == null ? 0L : comment.getParentId());
-        comment.setAnswerId(comment.getAnswerId() == null ? 0L : comment.getAnswerId());
+        comment.setParentId(parentId);
         comment.setLiked(0);
         comment.setStatus(false);
         comment.setCreateTime(LocalDateTime.now());
@@ -61,6 +70,9 @@ public class BlogCommentsServiceImpl extends ServiceImpl<BlogCommentsMapper, Blo
             return Result.fail("无权删除");
         }
         removeById(id);
+        if (comment.getParentId() == null || comment.getParentId() == 0) {
+            remove(lambdaQuery().eq(BlogComments::getParentId, id));
+        }
         return Result.ok();
     }
 
@@ -75,18 +87,48 @@ public class BlogCommentsServiceImpl extends ServiceImpl<BlogCommentsMapper, Blo
         if (records.isEmpty()) {
             return Result.ok(Collections.emptyList());
         }
+        List<Long> topIds = records.stream().map(BlogComments::getId).collect(Collectors.toList());
+        List<BlogComments> replies = query()
+                .eq("blog_id", blogId)
+                .in("parent_id", topIds)
+                .orderByAsc("create_time")
+                .list();
+
         Set<Long> userIds = records.stream().map(BlogComments::getUserId).collect(Collectors.toSet());
+        replies.forEach(r -> userIds.add(r.getUserId()));
+        replies.forEach(r -> {
+            if (r.getAnswerId() != null && r.getAnswerId() > 0) {
+                userIds.add(r.getAnswerId());
+            }
+        });
         Map<Long, User> userMap = userService.listByIds(userIds).stream()
                 .collect(Collectors.toMap(User::getId, u -> u));
+
+        Map<Long, List<BlogCommentsVO>> replyMap = replies.stream()
+                .map(r -> toVo(r, userMap))
+                .collect(Collectors.groupingBy(BlogCommentsVO::getParentId));
+
         List<BlogCommentsVO> vos = records.stream().map(c -> {
-            BlogCommentsVO vo = BeanUtil.copyProperties(c, BlogCommentsVO.class);
-            User u = userMap.get(c.getUserId());
-            if (u != null) {
-                vo.setName(u.getNickName());
-                vo.setIcon(u.getIcon());
-            }
+            BlogCommentsVO vo = toVo(c, userMap);
+            vo.setReplies(replyMap.getOrDefault(c.getId(), Collections.emptyList()));
             return vo;
         }).collect(Collectors.toList());
         return Result.ok(vos);
+    }
+
+    private BlogCommentsVO toVo(BlogComments c, Map<Long, User> userMap) {
+        BlogCommentsVO vo = BeanUtil.copyProperties(c, BlogCommentsVO.class);
+        User u = userMap.get(c.getUserId());
+        if (u != null) {
+            vo.setName(u.getNickName());
+            vo.setIcon(u.getIcon());
+        }
+        if (c.getAnswerId() != null && c.getAnswerId() > 0) {
+            User answerUser = userMap.get(c.getAnswerId());
+            if (answerUser != null) {
+                vo.setReplyToName(answerUser.getNickName());
+            }
+        }
+        return vo;
     }
 }

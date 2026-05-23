@@ -28,6 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
+@org.springframework.test.context.ActiveProfiles("test")
 class SeckillE2ETest {
 
     private static final String MERCHANT_PHONE = "13838411438";
@@ -101,7 +102,11 @@ class SeckillE2ETest {
                 .andReturn();
 
         JsonNode root = objectMapper.readTree(result.getResponse().getContentAsString());
-        return root.get("data").asText();
+        JsonNode data = root.get("data");
+        if (data.has("accessToken")) {
+            return data.get("accessToken").asText();
+        }
+        return data.asText();
     }
 
     private VoucherOrder waitForOrder(long orderId, long timeoutMs) throws InterruptedException {

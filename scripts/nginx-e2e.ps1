@@ -16,7 +16,8 @@ Write-Host "== 2. login =="
 $loginBody = @{ phone = $phone; code = $code } | ConvertTo-Json
 $login = Invoke-RestMethod -Method Post -Uri "$base/user/login" -ContentType "application/json" -Body $loginBody
 if (-not $login.success) { throw "login failed: $($login.errorMsg)" }
-$token = $login.data
+$token = $login.data.accessToken
+if (-not $token) { $token = $login.data }
 Write-Host "login ok, token length: $($token.Length)"
 
 Write-Host "== 3. blog detail =="

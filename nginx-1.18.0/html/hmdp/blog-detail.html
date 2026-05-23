@@ -95,7 +95,18 @@
           <div class="comment-info">
             <div class="comment-user">{{c.name || '匿名用户'}}</div>
             <div style="padding: 5px 0; font-size: 14px">{{c.content}}</div>
-            <div style="font-size: 12px; color: #999">{{formatTime(new Date(c.createTime))}}</div>
+            <div style="font-size: 12px; color: #999">
+              {{formatTime(new Date(c.createTime))}}
+              <a href="javascript:void(0)" style="margin-left:10px;color:#f63" @click="startReply(c)">回复</a>
+            </div>
+            <div v-for="r in c.replies || []" :key="r.id" style="margin-top:8px;padding-left:10px;border-left:2px solid #eee">
+              <div style="font-size:13px">
+                <span style="color:#666">{{r.name}}</span>
+                <span v-if="r.replyToName" style="color:#999"> 回复 {{r.replyToName}}</span>
+              </div>
+              <div style="padding: 3px 0; font-size: 13px">{{r.content}}</div>
+              <div style="font-size: 11px; color: #bbb">{{formatTime(new Date(r.createTime))}}</div>
+            </div>
           </div>
         </div>
         <div v-if="comments.length === 0" style="text-align:center;color:#999;padding:20px 0">暂无评论，快来抢沙发</div>
@@ -113,7 +124,7 @@
       </div>
     </div>
     <div style="width: 40%">
-      <el-input v-model="commentText" placeholder="写评论..." size="small" @keyup.enter.native="submitComment"></el-input>
+      <el-input v-model="commentText" :placeholder="replyTo ? '回复 @' + replyTo.name : '写评论...'" size="small" @keyup.enter.native="submitComment"></el-input>
     </div>
     <div class="foot-box">
       <div class="foot-view" @click="submitComment"><i class="el-icon-chat-square"></i></div>
@@ -140,6 +151,7 @@
       likes: [],
       comments: [],
       commentText: '',
+      replyTo: null,
       user: {}, // 登录用户
       followed: false, // 是否关注了
       _width: 0,
@@ -221,15 +233,24 @@
         if (!this.commentText.trim()) {
           return;
         }
-        axios.post("/blog-comments", {
+        const body = {
           blogId: this.blog.id,
           content: this.commentText.trim(),
-          parentId: 0
-        }).then(() => {
+          parentId: this.replyTo ? this.replyTo.id : 0
+        };
+        axios.post("/blog-comments", body).then(() => {
           this.commentText = '';
+          this.replyTo = null;
           this.queryComments(this.blog.id);
           this.$message.success("评论成功");
         }).catch(err => this.$message.error(err));
+      },
+      startReply(comment) {
+        if (!this.user || !this.user.id) {
+          this.$message.warning("请先登录");
+          return;
+        }
+        this.replyTo = comment;
       },
       addLike(){
         axios.put("/blog/like/" +this.blog.id)

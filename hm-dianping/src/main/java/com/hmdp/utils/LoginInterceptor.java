@@ -31,6 +31,9 @@ public class LoginInterceptor implements HandlerInterceptor {
         if ("POST".equals(method) && PATH_MATCHER.match("/user/login", uri)) {
             return true;
         }
+        if ("POST".equals(method) && PATH_MATCHER.match("/user/refresh", uri)) {
+            return true;
+        }
         if ("POST".equals(method) && PATH_MATCHER.match("/user/code", uri)) {
             return true;
         }

@@ -3,6 +3,7 @@ package com.hmdp.controller;
 
 import cn.hutool.core.bean.BeanUtil;
 import com.hmdp.dto.LoginFormDTO;
+import com.hmdp.dto.RefreshTokenDTO;
 import com.hmdp.dto.Result;
 import com.hmdp.dto.UserDTO;
 import com.hmdp.entity.User;
@@ -54,8 +55,13 @@ public class UserController {
     @PostMapping("/login")
     @ApiOperation("短信验证码登录")
     public Result login(@Valid @RequestBody LoginFormDTO loginForm, HttpSession session){
-        // 实现登录功能
         return userService.login(loginForm, session);
+    }
+
+    @PostMapping("/refresh")
+    @ApiOperation("Refresh Token 换新 Access Token")
+    public Result refresh(@Valid @RequestBody RefreshTokenDTO form) {
+        return userService.refreshToken(form);
     }
 
     /**

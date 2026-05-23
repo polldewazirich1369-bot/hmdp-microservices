@@ -3,6 +3,7 @@ package com.hmdp.dto;
 import lombok.Data;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 public class BlogCommentsVO {
@@ -15,5 +16,6 @@ public class BlogCommentsVO {
     private Long answerId;
     private String content;
     private Integer liked;
-    private LocalDateTime createTime;
+    private String replyToName;
+    private List<BlogCommentsVO> replies;
 }

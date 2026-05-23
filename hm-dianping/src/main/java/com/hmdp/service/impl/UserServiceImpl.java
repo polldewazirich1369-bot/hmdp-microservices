@@ -1,16 +1,15 @@
 package com.hmdp.service.impl;
 
-import cn.hutool.core.bean.BeanUtil;
-import cn.hutool.core.bean.copier.CopyOptions;
-import cn.hutool.core.lang.UUID;
 import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.hmdp.dto.LoginFormDTO;
+import com.hmdp.dto.LoginTokenVO;
+import com.hmdp.dto.RefreshTokenDTO;
 import com.hmdp.dto.Result;
-import com.hmdp.dto.UserDTO;
 import com.hmdp.entity.User;
 import com.hmdp.mapper.UserMapper;
+import com.hmdp.service.AuthTokenService;
 import com.hmdp.service.IUserService;
 import com.hmdp.enums.UserRole;
 import com.hmdp.utils.JwtUtil;
@@ -27,7 +26,6 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpSession;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -55,6 +53,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
 
     @Resource
     private RateLimitHelper rateLimitHelper;
+
+    @Resource
+    private AuthTokenService authTokenService;
 
     @Override
     public Result sendCode(String phone, HttpSession session, HttpServletRequest request) {
@@ -105,21 +106,26 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
             user.setRole(UserRole.USER.name());
         }
 
-        // 7.保存用户信息到 redis，并签发 JWT
-        String jti = UUID.randomUUID().toString(true);
-        UserDTO userDTO = BeanUtil.copyProperties(user, UserDTO.class);
-        Map<String, Object> userMap = BeanUtil.beanToMap(userDTO, new HashMap<>(),
-                CopyOptions.create()
-                        .setIgnoreNullValue(true)
-                        .setFieldValueEditor((fieldName, fieldValue) -> fieldValue.toString()));
-        String tokenKey = LOGIN_USER_KEY + jti;
-        stringRedisTemplate.opsForHash().putAll(tokenKey, userMap);
-        stringRedisTemplate.expire(tokenKey, LOGIN_USER_TTL, TimeUnit.MINUTES);
+        stringRedisTemplate.delete(LOGIN_CODE_KEY + phone);
+        LoginTokenVO tokens = authTokenService.issueTokenPair(user);
+        return Result.ok(tokens);
+    }
 
-        String token = jwtUtil.createToken(jti, user.getId());
-
-        // 8.返回token
-        return Result.ok(token);
+    @Override
+    public Result refreshToken(RefreshTokenDTO form) {
+        String refreshToken = form.getRefreshToken();
+        String refreshKey = LOGIN_REFRESH_KEY + refreshToken;
+        Map<Object, Object> refreshMap = stringRedisTemplate.opsForHash().entries(refreshKey);
+        if (refreshMap.isEmpty()) {
+            return Result.fail("Refresh Token 无效或已过期");
+        }
+        Long userId = Long.valueOf(refreshMap.get("userId").toString());
+        User user = getById(userId);
+        if (user == null) {
+            return Result.fail("用户不存在");
+        }
+        authTokenService.revokeRefreshToken(refreshToken);
+        return Result.ok(authTokenService.issueTokenPair(user));
     }
 
     @Override
@@ -189,7 +195,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         if (StrUtil.isBlank(jti)) {
             return Result.fail("Token无效");
         }
-        stringRedisTemplate.delete(LOGIN_USER_KEY + jti);
+        Map<Object, Object> session = stringRedisTemplate.opsForHash().entries(LOGIN_USER_KEY + jti);
+        authTokenService.revokeByAccessJti(jti, session);
         return Result.ok();
     }
 

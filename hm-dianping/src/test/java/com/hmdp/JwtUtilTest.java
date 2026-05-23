@@ -16,16 +16,16 @@ class JwtUtilTest {
     void setUp() {
         JwtProperties properties = new JwtProperties();
         properties.setSecret("test-secret-key");
-        properties.setTtlMinutes(30);
+        properties.setAccessTtlMinutes(30);
         jwtUtil = new JwtUtil(properties);
     }
 
     @Test
-    void createAndParseToken() {
+    void createAndParseAccessToken() {
         String jti = "abc123";
         Long userId = 42L;
 
-        String token = jwtUtil.createToken(jti, userId);
+        String token = jwtUtil.createAccessToken(jti, userId);
         assertNotNull(token);
         assertTrue(token.split("\\.").length >= 3);
 
@@ -38,7 +38,7 @@ class JwtUtilTest {
 
     @Test
     void parseTamperedTokenReturnsNull() {
-        String token = jwtUtil.createToken("jti1", 1L);
+        String token = jwtUtil.createAccessToken("jti1", 1L);
         String tampered = token.substring(0, token.length() - 2) + "xx";
         assertNull(jwtUtil.parseToken(tampered));
         assertNull(jwtUtil.getJti(tampered));

@@ -1,38 +1,98 @@
 // let commonURL = "http://192.168.50.115:8081";
 let commonURL = "/api";
-// 设置后台服务地址
 axios.defaults.baseURL = commonURL;
-axios.defaults.timeout = 2000;
-// request拦截器，将用户token放入头中
-let token = sessionStorage.getItem("token");
+axios.defaults.timeout = 5000;
+
+function getAccessToken() {
+  return sessionStorage.getItem("token");
+}
+
+function getRefreshToken() {
+  return sessionStorage.getItem("refreshToken");
+}
+
+function saveTokens(data) {
+  if (!data) {
+    return;
+  }
+  if (typeof data === "string") {
+    sessionStorage.setItem("token", data);
+    return;
+  }
+  if (data.accessToken) {
+    sessionStorage.setItem("token", data.accessToken);
+  }
+  if (data.refreshToken) {
+    sessionStorage.setItem("refreshToken", data.refreshToken);
+  }
+}
+
+let isRefreshing = false;
+let refreshWaiters = [];
+
+function refreshAccessToken() {
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) {
+    return Promise.reject("no refresh token");
+  }
+  if (isRefreshing) {
+    return new Promise((resolve, reject) => refreshWaiters.push({ resolve, reject }));
+  }
+  isRefreshing = true;
+  return axios.post("/user/refresh", { refreshToken: refreshToken }, {
+    headers: { authorization: undefined }
+  }).then(res => {
+    saveTokens(res.data);
+    refreshWaiters.forEach(w => w.resolve(res.data.accessToken));
+    refreshWaiters = [];
+    return res.data.accessToken;
+  }).catch(err => {
+    refreshWaiters.forEach(w => w.reject(err));
+    refreshWaiters = [];
+    sessionStorage.removeItem("token");
+    sessionStorage.removeItem("refreshToken");
+    return Promise.reject(err);
+  }).finally(() => {
+    isRefreshing = false;
+  });
+}
+
 axios.interceptors.request.use(
   config => {
-    if(token) config.headers['authorization'] = token
-    return config
+    const token = getAccessToken();
+    if (token && !config.url.endsWith("/user/refresh")) {
+      config.headers['authorization'] = token;
+    }
+    return config;
   },
-  error => {
-    console.log(error)
-    return Promise.reject(error)
-  }
-)
+  error => Promise.reject(error)
+);
+
 axios.interceptors.response.use(function (response) {
-  // 判断执行结果
   if (!response.data.success) {
-    return Promise.reject(response.data.errorMsg)
+    return Promise.reject(response.data.errorMsg);
   }
   return response.data;
 }, function (error) {
-  // 一般是服务端异常或者网络异常
-  console.log(error)
-  if(error.response.status == 401){
-    // 未登录，跳转
-    setTimeout(() => {
-      location.href = "/login.html"
-    }, 200);
+  const status = error.response && error.response.status;
+  const original = error.config;
+  if (status === 401 && original && !original._retry && getRefreshToken()) {
+    original._retry = true;
+    return refreshAccessToken().then(token => {
+      original.headers['authorization'] = token;
+      return axios(original);
+    }).catch(() => {
+      setTimeout(() => { location.href = "/login.html"; }, 200);
+      return Promise.reject("请先登录");
+    });
+  }
+  if (status === 401) {
+    setTimeout(() => { location.href = "/login.html"; }, 200);
     return Promise.reject("请先登录");
   }
   return Promise.reject("服务器异常");
 });
+
 axios.defaults.paramsSerializer = function(params) {
   let p = "";
   Object.keys(params).forEach(k => {
@@ -44,6 +104,7 @@ axios.defaults.paramsSerializer = function(params) {
 }
 const util = {
   commonURL,
+  saveTokens,
   getUrlParam(name) {
     let reg = new RegExp("(^|&)" + name + "=([^&]*)(&|$)", "i");
     let r = window.location.search.substr(1).match(reg);
@@ -57,17 +118,13 @@ const util = {
       if (isNaN(val)) {
         return null;
       }
-      // 价格转为整数
       const index = val.lastIndexOf(".");
       let p = "";
       if (index < 0) {
-        // 无小数
         p = val + "00";
       } else if (index === p.length - 2) {
-        // 1位小数
         p = val.replace("\.", "") + "0";
       } else {
-        // 2位小数
         p = val.replace("\.", "")
       }
       return parseInt(p);
@@ -91,7 +148,6 @@ const util = {
       }
       const num = s.substring(0, i) + s.substring(i + 1);
       if (i === 1) {
-        // 1位整数
         return "0.0" + num;
       }
       if (i === 2) {
