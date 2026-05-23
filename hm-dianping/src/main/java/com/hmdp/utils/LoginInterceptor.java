@@ -25,6 +25,9 @@ public class LoginInterceptor implements HandlerInterceptor {
     private boolean isPublicPath(HttpServletRequest request) {
         String method = request.getMethod();
         String uri = request.getRequestURI();
+        if (isOpsPath(uri)) {
+            return true;
+        }
         if ("POST".equals(method) && PATH_MATCHER.match("/user/login", uri)) {
             return true;
         }
@@ -53,5 +56,14 @@ public class LoginInterceptor implements HandlerInterceptor {
             return suffix.matches("\\d+");
         }
         return false;
+    }
+
+    private boolean isOpsPath(String uri) {
+        return PATH_MATCHER.match("/actuator/**", uri)
+                || PATH_MATCHER.match("/doc.html", uri)
+                || PATH_MATCHER.match("/swagger-resources/**", uri)
+                || PATH_MATCHER.match("/v2/api-docs", uri)
+                || PATH_MATCHER.match("/v3/api-docs/**", uri)
+                || PATH_MATCHER.match("/webjars/**", uri);
     }
 }

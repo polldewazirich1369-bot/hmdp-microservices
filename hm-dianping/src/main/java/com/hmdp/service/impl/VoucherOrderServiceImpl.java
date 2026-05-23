@@ -11,6 +11,7 @@ import com.hmdp.service.IVoucherOrderService;
 import com.hmdp.utils.RateLimitHelper;
 import com.hmdp.utils.RedisIdWorker;
 import com.hmdp.utils.UserHolder;
+import io.micrometer.core.instrument.Counter;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
@@ -63,6 +64,12 @@ public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, Vou
 
     @Resource
     private RateLimitHelper rateLimitHelper;
+
+    @Resource
+    private Counter seckillSuccessCounter;
+
+    @Resource
+    private Counter seckillFailCounter;
 
     private static final DefaultRedisScript<Long> SECKILL_SCRIPT;
 
@@ -187,9 +194,11 @@ public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, Vou
     public Result seckillVoucher(Long voucherId) {
         Long userId = UserHolder.getUser().getId();
         if (!rateLimitHelper.tryAcquire(LIMIT_SECKILL_GLOBAL_KEY, LIMIT_SECKILL_GLOBAL_MAX, LIMIT_SECKILL_GLOBAL_WINDOW_SECONDS)) {
+            seckillFailCounter.increment();
             return Result.fail("秒杀太火爆了，请稍后再试");
         }
         if (!rateLimitHelper.tryAcquire(LIMIT_SECKILL_USER_KEY + userId, LIMIT_SECKILL_USER_MAX, LIMIT_SECKILL_USER_WINDOW_SECONDS)) {
+            seckillFailCounter.increment();
             return Result.fail("操作太频繁，请稍后再试");
         }
         long orderId = redisIdWorker.nextId("order");
@@ -202,9 +211,10 @@ public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, Vou
         int r = result.intValue();
         // 2.判断结果是否为0
         if (r != 0) {
-            // 2.1.不为0 ，代表没有购买资格
+            seckillFailCounter.increment();
             return Result.fail(r == 1 ? "库存不足" : "不能重复下单");
         }
+        seckillSuccessCounter.increment();
         return Result.ok(orderId);
     }
 
