@@ -1,0 +1,40 @@
+version: "3.8"
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: hmdp-mysql
+    ports:
+      - "3307:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: hmdp
+      TZ: Asia/Shanghai
+    command: --default-authentication-plugin=mysql_native_password
+    volumes:
+      - hmdp-mysql-data:/var/lib/mysql
+      - ./hm-dianping/src/main/resources/db/hmdp.sql:/docker-entrypoint-initdb.d/01_hmdp.sql:ro
+      - ./sql/02_add_user_role.sql:/docker-entrypoint-initdb.d/02_add_user_role.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: hmdp-redis
+    ports:
+      - "16379:6379"
+    command: redis-server --requirepass 123456 --appendonly yes
+    volumes:
+      - hmdp-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "123456", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  hmdp-mysql-data:
+  hmdp-redis-data:

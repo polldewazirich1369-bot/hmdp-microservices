@@ -1,0 +1,59 @@
+# hm-dianping 架构说明
+
+## 1. 系统概览
+
+单体 Spring Boot 应用 + Redis + MySQL + Nginx 静态前端，端口 **8081**（后端）/ **8080**（前端）。
+
+```mermaid
+flowchart TB
+    Client[浏览器/前端] --> Nginx[Nginx :8080]
+    Nginx --> API[hm-dianping :8081]
+    API --> MySQL[(MySQL hmdp)]
+    API --> Redis[(Redis)]
+    API --> Stream[Redis Stream 异步下单]
+```
+
+## 2. 认证架构（JWT + Redis 混合）
+
+- 登录成功后签发 **JWT**（携带 `jti` + `userId`）
+- 用户会话快照写入 Redis：`login:token:{jti}`（Hash，TTL 30min）
+- **RefreshTokenInterceptor**：解析 JWT → 查 Redis → 写入 `UserHolder` → 续期 TTL
+- **LoginInterceptor**：非公开接口校验登录态
+- **RoleInterceptor**：写接口校验 `USER / MERCHANT / ADMIN` 角色
+
+详见 [JWT-Redis混合认证执行流程.md](./JWT-Redis混合认证执行流程.md)
+
+## 3. 缓存策略
+
+| 问题 | 方案 | 实现 |
+|------|------|------|
+| 穿透 | 空值缓存 + Bloom Filter | `CacheClient` + Redisson `shop:bloom` |
+| 击穿 | 逻辑过期 + 异步重建 | 热门店铺 `cache:shop:hot:{id}` |
+| 雪崩 | 随机 TTL | `CacheClient.randomTtl()` |
+| 预热 | 启动加载 | `CacheWarmupRunner` |
+
+## 4. 秒杀链路
+
+1. 限流（全局 + 用户级）
+2. Lua 脚本预扣 Redis 库存 + 去重
+3. XADD 写入 `stream.orders`
+4. 后台消费者异步落库（Redisson 锁 + 幂等 + 乐观锁）
+
+## 5. 可观测性
+
+- **Knife4j**：`/doc.html`
+- **Actuator**：`/actuator/health`、`/actuator/prometheus`
+- **自定义指标**：`hmdp.seckill.success` / `hmdp.seckill.fail`
+
+## 6. 相对原版改进清单
+
+- [x] JWT + Redis 混合认证，支持服务端登出
+- [x] 秒杀全链路接通（库存预热、Stream 消费、幂等落库）
+- [x] 缓存四件套落地（穿透/击穿/雪崩/预热）
+- [x] Blog 评论 CRUD
+- [x] RBAC 角色鉴权 + 写接口保护
+- [x] 验证码/秒杀分层限流
+- [x] Bloom Filter 防穿透
+- [x] Bean Validation + 统一异常
+- [x] Knife4j + Actuator + Prometheus 指标
+- [x] Docker Compose 一键中间件

@@ -1,20 +1,87 @@
-# hmdp
- 黑马点评项目完整代码，包含前后端
+# hmdp — 黑马点评（魔改版）
 
-技术架构： Redis + Spring Boot + MySQL + RabbitMQ + Mybatis-plus + Hutool + JWT 
+本地生活探店平台，基于原版教学项目补全并演进，适合作为简历项目。
 
-实现了短信验证码登录、查找最近店铺、优惠券秒杀、关注推送、发表点评的完整业务流程
+## 技术栈
 
-使用redis+JWT解决了在集群模式下的Session共享问题，使用拦截器实现用户的登录校验和Token刷新
+| 类别 | 技术 |
+|------|------|
+| 后端 | Spring Boot 2.3、MyBatis-Plus、JWT |
+| 缓存/中间件 | Redis、Redisson、Redis Stream |
+| 数据库 | MySQL 8.0 |
+| 文档/监控 | Knife4j、Actuator、Prometheus |
+| 前端 | Vue + Element + Nginx |
 
-使用Cache Aside模式解决数据库与缓存一致性问题
+> 异步下单使用 **Redis Stream**（非 RabbitMQ）。
 
-使用redis对高频访问的信息进行缓存预热，用缓存空值解决缓存穿透，用随机ttl解决缓存雪崩，用逻辑过期解决缓存击穿
+## 快速启动
 
-使用lua脚本以及redis单线程特性解决秒杀问题，使用乐观锁解决超卖问题
+### 1. 中间件（二选一）
 
-使用redis分布式锁解决了在集群模式下一人一单的线程安全问题，使用RabbitMQ实现异步下单
+**Docker（推荐）**
 
-使用ZSet数据结构实现了点赞排行榜功能，用set以及集合运算实现关注和共同关注功能
+```bash
+cd hmdp
+docker compose up -d
+```
 
+**本地工具链**（见 [环境信息.md](../环境信息.md)）
 
+- MySQL `127.0.0.1:3307`，库名 `hmdp`，账号 `root/root`
+- Redis `127.0.0.1:16379`，密码 `123456`
+
+首次部署需执行角色迁移：`sql/02_add_user_role.sql`
+
+### 2. 后端
+
+```bash
+cd hm-dianping
+# 需要 JDK 17 编译（Lombok 兼容）
+mvn spring-boot:run
+```
+
+访问：
+- API：`http://localhost:8081`
+- 接口文档：`http://localhost:8081/doc.html`
+- 健康检查：`http://localhost:8081/actuator/health`
+
+### 3. 前端
+
+```bash
+cd nginx-1.18.0
+nginx.exe
+```
+
+访问：`http://localhost:8080`
+
+## 测试账号
+
+| 手机号 | 角色 | 权限 |
+|--------|------|------|
+| 13686869696 | ADMIN | 全部写操作 |
+| 13838411438 | MERCHANT | 店铺/优惠券/上传 |
+| 13456789011 | USER | 普通用户 |
+
+验证码：调用 `/user/code` 后从 Redis `login:code:{phone}` 读取（开发环境）。
+
+## 核心亮点
+
+- JWT + Redis 混合认证，支持服务端踢人与 Token 续期
+- 秒杀 Lua 预扣 + Stream 异步落库 + 幂等 + 分层限流
+- 缓存穿透/击穿/雪崩组合策略 + Bloom Filter
+- RBAC 轻量角色鉴权（USER / MERCHANT / ADMIN）
+- Blog 评论、GEO 附近店铺、关注 Feed 等完整业务
+
+## 运行测试
+
+```bash
+cd hm-dianping
+mvn test
+```
+
+## 文档
+
+- [ARCHITECTURE.md](./ARCHITECTURE.md) — 架构与改进清单
+- [JWT-Redis混合认证执行流程.md](./JWT-Redis混合认证执行流程.md)
+- [JWT-Redis登录功能实现教程.md](./JWT-Redis登录功能实现教程.md)
+- [项目组件学习清单.md](./项目组件学习清单.md)
