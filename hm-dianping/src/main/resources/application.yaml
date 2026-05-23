@@ -5,12 +5,12 @@ spring:
     name: hmdp
   datasource:
     driver-class-name: com.mysql.jdbc.Driver
-    url: jdbc:mysql://127.0.0.1:3306/hmdp?useSSL=false&serverTimezone=UTC
+    url: jdbc:mysql://127.0.0.1:3307/hmdp?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
     username: root
-    password: 123456
+    password: root
   redis:
-    host: 192.168.112.128
-    port: 6379
+    host: 127.0.0.1
+    port: 16379
     password: 123456
     lettuce:
       pool:
@@ -25,3 +25,6 @@ mybatis-plus:
 logging:
   level:
     com.hmdp: debug
+jwt:
+  secret: hmdp-jwt-secret-key-change-in-prod
+  ttl-minutes: 30
