@@ -18,6 +18,9 @@ import com.hmdp.service.SmsSender;
 import com.hmdp.enums.UserRole;
 import com.hmdp.utils.JwtUtil;
 import com.hmdp.utils.PasswordEncoder;
+import com.hmdp.lock.DistributedLockTemplate;
+import com.hmdp.lock.LockAcquireException;
+import com.hmdp.lock.LockRequest;
 import com.hmdp.utils.RateLimitHelper;
 import com.hmdp.utils.RegexUtils;
 import com.hmdp.utils.UserHolder;
@@ -65,6 +68,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
 
     @Resource
     private IUserInfoService userInfoService;
+
+    @Resource
+    private DistributedLockTemplate lockTemplate;
 
     @Override
     public Result sendCode(String phone, HttpSession session, HttpServletRequest request) {
@@ -210,6 +216,14 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
             return;
         }
         String rewardKey = SIGN_REWARD_KEY + userId + now.format(DateTimeFormatter.ofPattern(":yyyyMM"));
+        try {
+            lockTemplate.run(LockRequest.redLock(rewardKey), () -> grantSignRewardOnce(userId, now, status, rewardKey));
+        } catch (LockAcquireException e) {
+            log.debug("签到奖励 RedLock 获取失败 userId={}", userId);
+        }
+    }
+
+    private void grantSignRewardOnce(Long userId, LocalDateTime now, SignStatusVO status, String rewardKey) {
         Boolean granted = stringRedisTemplate.opsForValue().setIfAbsent(rewardKey, "1");
         if (!Boolean.TRUE.equals(granted)) {
             return;

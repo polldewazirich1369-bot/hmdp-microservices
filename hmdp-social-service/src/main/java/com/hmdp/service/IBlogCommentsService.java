@@ -1,0 +1,14 @@
+package com.hmdp.service;
+
+import com.baomidou.mybatisplus.extension.service.IService;
+import com.hmdp.dto.Result;
+import com.hmdp.entity.BlogComments;
+
+public interface IBlogCommentsService extends IService<BlogComments> {
+
+    Result saveComment(BlogComments comment);
+
+    Result deleteComment(Long id);
+
+    Result queryCommentsByBlogId(Long blogId, Integer current);
+}

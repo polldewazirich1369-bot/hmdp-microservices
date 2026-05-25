@@ -20,6 +20,8 @@ import com.hmdp.utils.UserHolder;
 import com.hmdp.utils.UvHelper;
 import com.hmdp.bloom.BloomFilterDomain;
 import com.hmdp.bloom.BloomFilterManager;
+import com.hmdp.lock.DistributedLockTemplate;
+import com.hmdp.lock.LockRequest;
 import org.springframework.data.geo.Distance;
 import org.springframework.data.geo.GeoResult;
 import org.springframework.data.geo.GeoResults;
@@ -66,6 +68,9 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IS
     @Resource
     private BloomFilterManager bloomFilterManager;
 
+    @Resource
+    private DistributedLockTemplate lockTemplate;
+
     @Override
     public Result queryById(Long id, String visitorKey) {
         if (!bloomFilterManager.mightContain(BloomFilterDomain.SHOP, id)) {
@@ -82,6 +87,11 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IS
     }
 
     private Shop queryShopFromCache(Long id) {
+        String rwKey = LOCK_SHOP_RW_KEY + id;
+        return lockTemplate.execute(LockRequest.read(rwKey), () -> doQueryShopFromCache(id));
+    }
+
+    private Shop doQueryShopFromCache(Long id) {
         String hotKey = CACHE_HOT_SHOP_KEY + id;
         if (Boolean.TRUE.equals(stringRedisTemplate.hasKey(hotKey))) {
             return cacheClient.queryWithLogicalExpire(
@@ -107,10 +117,12 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IS
         if (id == null) {
             return Result.fail("店铺id不能为空");
         }
-        updateById(shop);
-        stringRedisTemplate.delete(CACHE_SHOP_KEY + id);
-        stringRedisTemplate.delete(CACHE_HOT_SHOP_KEY + id);
-        syncShopGeo(shop);
+        lockTemplate.run(LockRequest.write(LOCK_SHOP_RW_KEY + id), () -> {
+            updateById(shop);
+            stringRedisTemplate.delete(CACHE_SHOP_KEY + id);
+            stringRedisTemplate.delete(CACHE_HOT_SHOP_KEY + id);
+            syncShopGeo(shop);
+        });
         return Result.ok();
     }
 

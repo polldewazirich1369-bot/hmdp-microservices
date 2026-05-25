@@ -12,6 +12,8 @@ import com.hmdp.enums.UserRole;
 import com.hmdp.mapper.VoucherOrderMapper;
 import com.hmdp.dto.UserDTO;
 import com.hmdp.utils.UserHolder;
+import com.hmdp.lock.DistributedLockTemplate;
+import com.hmdp.lock.LockRequest;
 import com.hmdp.service.INotifyService;
 import com.hmdp.service.ISeckillVoucherService;
 import com.hmdp.service.IVoucherOrderService;
@@ -20,8 +22,6 @@ import com.hmdp.utils.RedisIdWorker;
 import com.hmdp.utils.UserHolder;
 import io.micrometer.core.instrument.Counter;
 import lombok.extern.slf4j.Slf4j;
-import org.redisson.api.RLock;
-import org.redisson.api.RedissonClient;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.connection.stream.*;
@@ -65,7 +65,7 @@ public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, Vou
     private StringRedisTemplate stringRedisTemplate;
 
     @Resource
-    private RedissonClient redissonClient;
+    private DistributedLockTemplate lockTemplate;
 
     @Lazy
     @Resource
@@ -197,25 +197,13 @@ public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, Vou
     }
 
     private void handleVoucherOrder(VoucherOrder voucherOrder) {
-        Long userId = voucherOrder.getUserId();
-        // 创建锁对象
-        // SimpleRedisLock lock = new SimpleRedisLock("order:" + userId, stringRedisTemplate);
-        RLock lock = redissonClient.getLock("lock:order:" + userId);
-        // 获取锁
-        boolean isLock = lock.tryLock();
-        // 判断是否获取锁成功
-        if(!isLock){
-            // 获取锁失败，返回错误或重试
-            log.error("不允许重复下单");
-            return;
-        }
-        try {
-            // 获取代理对象（事务）
-            voucherOrderService.createVoucherOrder(voucherOrder);
-        } finally {
-            // 释放锁
-            lock.unlock();
-        }
+        LockRequest consumeLock = LockRequest.reentrant(LOCK_ORDER_CONSUME_KEY + voucherOrder.getUserId());
+        lockTemplate.run(consumeLock, () -> voucherOrderService.createVoucherOrder(voucherOrder));
+    }
+
+    @Override
+    public void processOrderWithLock(VoucherOrder voucherOrder) {
+        handleVoucherOrder(voucherOrder);
     }
 
     @Override
@@ -233,21 +221,27 @@ public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, Vou
             seckillFailCounter.increment();
             return Result.fail("操作太频繁，请稍后再试");
         }
-        long orderId = redisIdWorker.nextId("order");
-        // 1.执行lua脚本
-        Long result = stringRedisTemplate.execute(
-                SECKILL_SCRIPT,
-                Collections.emptyList(),
-                voucherId.toString(), userId.toString(), String.valueOf(orderId)
-        );
-        int r = result.intValue();
-        // 2.判断结果是否为0
-        if (r != 0) {
+        if (!lockTemplate.tryAcquireSemaphore(SECKILL_SEMAPHORE_KEY, 1)) {
             seckillFailCounter.increment();
-            return Result.fail(r == 1 ? "库存不足" : "不能重复下单");
+            return Result.fail("秒杀并发已满，请稍后再试");
         }
-        seckillSuccessCounter.increment();
-        return Result.ok(orderId);
+        try {
+            long orderId = redisIdWorker.nextId("order");
+            Long result = stringRedisTemplate.execute(
+                    SECKILL_SCRIPT,
+                    Collections.emptyList(),
+                    voucherId.toString(), userId.toString(), String.valueOf(orderId)
+            );
+            int r = result.intValue();
+            if (r != 0) {
+                seckillFailCounter.increment();
+                return Result.fail(r == 1 ? "库存不足" : "不能重复下单");
+            }
+            seckillSuccessCounter.increment();
+            return Result.ok(orderId);
+        } finally {
+            lockTemplate.releaseSemaphore(SECKILL_SEMAPHORE_KEY, 1);
+        }
     }
 
     @Override
@@ -347,6 +341,13 @@ public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, Vou
     @Override
     @Transactional
     public void createVoucherOrder(VoucherOrder voucherOrder) {
+        LockRequest multiLock = LockRequest.multi(
+                LOCK_ORDER_USER_KEY + voucherOrder.getUserId(),
+                LOCK_VOUCHER_KEY + voucherOrder.getVoucherId());
+        lockTemplate.run(multiLock, () -> doCreateVoucherOrder(voucherOrder));
+    }
+
+    private void doCreateVoucherOrder(VoucherOrder voucherOrder) {
         // 幂等：订单已存在则跳过
         if (getById(voucherOrder.getId()) != null) {
             log.warn("订单已存在，跳过重复落库: {}", voucherOrder.getId());

@@ -1,6 +1,8 @@
 package com.hmdp.controller;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hmdp.service.IVoucherOrderService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,8 +28,11 @@ class VoucherClaimWebTest {
     private ObjectMapper objectMapper;
     @Autowired
     private StringRedisTemplate stringRedisTemplate;
+    @Autowired
+    private IVoucherOrderService voucherOrderService;
 
     private String token;
+    private Long userId;
 
     @BeforeEach
     void login() throws Exception {
@@ -39,7 +44,13 @@ class VoucherClaimWebTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andReturn().getResponse().getContentAsString();
-        token = objectMapper.readTree(resp).get("data").get("accessToken").asText();
+        JsonNode data = objectMapper.readTree(resp).get("data");
+        token = data.get("accessToken").asText();
+        userId = data.has("userId") ? data.get("userId").asLong() : 4L;
+        voucherOrderService.remove(voucherOrderService.query()
+                .eq("user_id", userId)
+                .eq("voucher_id", 1L)
+                .getWrapper());
     }
 
     @Test

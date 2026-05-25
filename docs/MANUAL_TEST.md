@@ -1,12 +1,29 @@
 # 黑马点评（魔改版）手动测试清单
 
+> **微服务（默认）**：API 基址请用 `http://127.0.0.1:8080/api`（Nginx → Gateway:9000）或直连 `http://127.0.0.1:9000`。  
+> **Legacy 单体**：下文 8081 段落仍适用于 `hm-dianping`。  
+> 学习文档：[MICROSERVICES_STUDY_GUIDE.md](./MICROSERVICES_STUDY_GUIDE.md)
+
 本文档汇总项目功能的手动测试清单与详细操作步骤，适用于本地 Windows 环境验收。
 
 ---
 
 ## 一、测试环境
 
-### 1.1 服务端口
+### 1.1 服务端口（微服务 — 默认）
+
+| 服务 | 地址 | 说明 |
+|------|------|------|
+| 前端（Nginx） | http://127.0.0.1:8080 | 静态页面 + `/api` → Gateway |
+| Gateway | http://127.0.0.1:9000 | 统一 API 入口 |
+| user / shop / voucher / social / search | http://127.0.0.1:8081–8085 | 各域服务 |
+| 接口文档 | http://127.0.0.1:8081/doc.html … 8085 | Knife4j 各服务独立 |
+| 健康检查 | http://127.0.0.1:9000/actuator/health | Gateway 需 UP |
+| Nacos | http://127.0.0.1:8848 | 服务列表 |
+| MySQL | 127.0.0.1:3307 | 分库 `hmdp_user` 等 + legacy `hmdp` |
+| Redis | 127.0.0.1:16379–16381 | 密码 `123456`（×3 节点 RedLock） |
+
+### 1.2 服务端口（legacy 单体）
 
 | 服务 | 地址 | 说明 |
 |------|------|------|
@@ -17,7 +34,7 @@
 | MySQL | 127.0.0.1:3307 | 库名 `hmdp`，账号 `root/root` |
 | Redis | 127.0.0.1:16379 | 密码 `123456` |
 
-### 1.2 工具路径（本机示例）
+### 1.3 工具路径（本机示例）
 
 ```text
 JDK 17    J:\CBLFreeProject\12306\.tools\jdk-17
@@ -25,7 +42,7 @@ MySQL     J:\CBLFreeProject\12306\.tools\mysql-8.0\bin\mysql.exe
 Redis CLI J:\CBLFreeProject\12306\.tools\redis-5.0\redis-cli.exe
 ```
 
-### 1.3 数据库迁移（首次或升级后执行）
+### 1.4 数据库迁移（首次或升级后执行）
 
 按顺序在 MySQL 中执行：
 

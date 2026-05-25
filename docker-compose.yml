@@ -10,7 +10,7 @@ services:
       MYSQL_ROOT_PASSWORD: root
       MYSQL_DATABASE: hmdp
       TZ: Asia/Shanghai
-    command: --default-authentication-plugin=mysql_native_password
+    command: --default-authentication-plugin=mysql_native_password --sql-mode=STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION
     volumes:
       - hmdp-mysql-data:/var/lib/mysql
       - ./hm-dianping/src/main/resources/db/hmdp.sql:/docker-entrypoint-initdb.d/01_hmdp.sql:ro
@@ -30,6 +30,34 @@ services:
     command: redis-server --requirepass 123456 --appendonly yes
     volumes:
       - hmdp-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "123456", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  redis-2:
+    image: redis:7-alpine
+    container_name: hmdp-redis-2
+    ports:
+      - "16380:6379"
+    command: redis-server --requirepass 123456 --appendonly yes
+    volumes:
+      - hmdp-redis-2-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "123456", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  redis-3:
+    image: redis:7-alpine
+    container_name: hmdp-redis-3
+    ports:
+      - "16381:6379"
+    command: redis-server --requirepass 123456 --appendonly yes
+    volumes:
+      - hmdp-redis-3-data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "-a", "123456", "ping"]
       interval: 10s
@@ -58,3 +86,5 @@ services:
 volumes:
   hmdp-mysql-data:
   hmdp-redis-data:
+  hmdp-redis-2-data:
+  hmdp-redis-3-data:

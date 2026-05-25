@@ -51,6 +51,8 @@ class SeckillE2ETest {
         String stock = stringRedisTemplate.opsForValue().get(SECKILL_STOCK_KEY + voucherId);
         assertNotNull(stock, "Redis 秒杀库存应已预热");
         assertTrue(Integer.parseInt(stock) > 0);
+        // 重建 MySQL 后 voucherId 可能复用，需清掉 Redis 中旧的下单标记
+        stringRedisTemplate.delete("seckill:order:" + voucherId);
 
         String userToken = login(USER_PHONE);
         MvcResult seckillResult = mockMvc.perform(post("/voucher-order/seckill/{id}", voucherId)

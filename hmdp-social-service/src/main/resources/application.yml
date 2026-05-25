@@ -1,0 +1,66 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: hmdp-social-service
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+    sentinel:
+      transport:
+        dashboard: ${SENTINEL_DASHBOARD:127.0.0.1:8858}
+  datasource:
+    driver-class-name: com.mysql.jdbc.Driver
+    url: jdbc:mysql://${HMDP_DB_HOST:127.0.0.1}:3307/hmdp_social?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    username: ${HMDP_DB_USER:root}
+    password: ${HMDP_DB_PASSWORD:root}
+  redis:
+    host: ${HMDP_REDIS_HOST:127.0.0.1}
+    port: ${HMDP_REDIS_PORT:16379}
+    password: ${HMDP_REDIS_PASSWORD:123456}
+
+jwt:
+  secret: hmdp-jwt-secret-key-change-in-prod
+  access-ttl-minutes: 15
+  refresh-ttl-days: 7
+
+hmdp:
+  lock:
+    default-wait-ms: 3000
+    default-lease-ms: -1
+    redlock:
+      enabled: true
+      password: ${HMDP_REDIS_PASSWORD:123456}
+      nodes:
+        - redis://${HMDP_REDIS_HOST:127.0.0.1}:16379
+        - redis://${HMDP_REDIS_HOST:127.0.0.1}:16380
+        - redis://${HMDP_REDIS_HOST:127.0.0.1}:16381
+  bloom:
+    fail-open: true
+    rebuild-cron: "0 0 3 * * ?"
+    domains:
+      shop:
+        enabled: false
+      blog:
+        enabled: true
+        redis-key: blog:bloom
+        expected-insertions: 500000
+        false-positive-probability: 0.01
+      voucher:
+        enabled: false
+
+rocketmq:
+  name-server: ${ROCKETMQ_NAMESRV:127.0.0.1:9876}
+  producer:
+    group: hmdp-social-service-producer
+
+mybatis-plus:
+  type-aliases-package: com.hmdp.entity
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus

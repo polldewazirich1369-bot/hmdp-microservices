@@ -12,6 +12,8 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import lombok.extern.slf4j.Slf4j;
+import com.hmdp.lock.DistributedLockTemplate;
+import com.hmdp.lock.LockRequest;
 import org.redisson.api.RBloomFilter;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
@@ -36,6 +38,8 @@ public class BloomFilterManager {
 
     @Resource
     private RedissonClient redissonClient;
+    @Resource
+    private DistributedLockTemplate lockTemplate;
     @Resource
     private BloomFilterProperties properties;
     @Resource
@@ -151,15 +155,15 @@ public class BloomFilterManager {
         if (config == null || !config.isEnabled()) {
             return;
         }
-        RLock lock = redissonClient.getLock(REBUILD_LOCK_PREFIX + domain.name());
-        if (!lock.tryLock()) {
+        LockRequest fairLock = LockRequest.builder()
+                .type(com.hmdp.lock.LockType.FAIR)
+                .key(REBUILD_LOCK_PREFIX + domain.name())
+                .waitTimeMs(0)
+                .build();
+        boolean started = lockTemplate.tryRun(fairLock, () ->
+                rebuildTimer.record(() -> doRebuild(domain, config)));
+        if (!started) {
             log.warn("Bloom rebuild already in progress for {}", domain);
-            return;
-        }
-        try {
-            rebuildTimer.record(() -> doRebuild(domain, config));
-        } finally {
-            lock.unlock();
         }
     }
 

@@ -1,64 +1,94 @@
 # hmdp — 黑马点评（魔改版）
 
-本地生活探店平台，基于原版教学项目补全并演进，适合作为简历项目。
+本地生活探店平台，基于原版教学项目演进为 **Spring Cloud 微服务架构**，适合作为简历项目。
 
 ## 技术栈
 
 | 类别 | 技术 |
 |------|------|
+| 微服务 | Nacos、Spring Cloud Gateway、OpenFeign、Sentinel |
 | 后端 | Spring Boot 2.3、MyBatis-Plus、JWT |
-| 缓存/中间件 | Redis、Redisson、Redis Stream |
-| 数据库 | MySQL 8.0 |
+| 缓存/中间件 | Redis、Redisson（RedLock）、RocketMQ |
+| 数据库 | MySQL 8.0（分库） |
 | 文档/监控 | Knife4j、Actuator、Prometheus |
 | 前端 | Vue + Element + Nginx |
 
-> 异步下单使用 **Redis Stream**（非 RabbitMQ）。
+> 微服务秒杀异步落库使用 **RocketMQ**；legacy 单体 `hm-dianping` 仍使用 Redis Stream（已 deprecated）。
 
-## 快速启动
+## 快速启动（微服务 — 默认）
 
-### 1. 中间件（二选一）
-
-**Docker（推荐）**
+详见 [docs/MICROSERVICES.md](docs/MICROSERVICES.md)。
 
 ```bash
 cd hmdp
-docker compose up -d
+
+# 1. 全套中间件（Nacos / Sentinel / RocketMQ / MySQL / Redis×3）
+docker compose -f docker-compose.micro.yml up -d
+
+# 2. 编译
+mvn clean package -DskipTests
+
+# 3. 启动服务（Nacos 就绪后）
+powershell -ExecutionPolicy Bypass -File scripts/start-micro-services.ps1
+
+# 4. 前端 Nginx（/api → Gateway:9000）
+cd nginx-1.18.0 && nginx.exe
 ```
 
-**本地工具链**（见 [环境信息.md](../环境信息.md)）
+| 组件 | 端口 |
+|------|------|
+| Nginx | 8080 |
+| Gateway | 9000 |
+| user / shop / voucher / social / search | 8081–8085 |
+| Nacos | 8848 |
+| MySQL | 3307 |
+| Redis ×3 | 16379–16381 |
 
-- MySQL `127.0.0.1:3307`，库名 `hmdp`，账号 `root/root`
-- Redis `127.0.0.1:16379`，密码 `123456`
+访问：`http://localhost:8080`（前端） / `http://localhost:9000/shop-type/list`（API）
 
-首次部署需执行迁移脚本：
+停止全套环境：
 
-- `sql/02_add_user_role.sql` — 用户角色
-- `sql/04_voucher_order_unique.sql` — 秒杀订单幂等唯一索引（可选）
-- `sql/05_user_passwords.sql` — 测试账号密码
-- `sql/06_notify.sql` — 消息通知表
-- `sql/07_shop_owner.sql` — 店铺商户归属
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/stop-micro-services.ps1
+```
 
-### 2. 后端
+## 全面自动化测试
+
+```powershell
+cd hmdp/scripts
+# 完整微服务验收（Docker + 编译 + 启服务 + Gateway 冒烟 + MQ 秒杀 E2E + RedLock）
+powershell -ExecutionPolicy Bypass -File .\verify-micro-full.ps1
+
+# 基础设施已就绪时跳过 Docker/编译
+powershell -ExecutionPolicy Bypass -File .\verify-micro-full.ps1 -SkipDocker -SkipBuild
+
+# 附加跑 legacy 单体 MockMvc（可选对照）
+powershell -ExecutionPolicy Bypass -File .\verify-micro-full.ps1 -SkipDocker -SkipBuild -IncludeLegacy
+```
+
+Gateway 冒烟脚本单独运行（需服务已启动）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\http-smoke-micro.ps1
+```
+
+JUnit 微服务集成测试（需 Gateway + 全套服务运行）：
+
+```powershell
+$env:MICRO_IT = "true"
+mvn test -pl hmdp-user-service -Dtest=MicroservicesIntegrationTest
+```
+
+## Legacy 单体（deprecated）
+
+[`hm-dianping`](hm-dianping/pom.xml) 为迁移对照用单体，**不再作为默认部署**：
 
 ```bash
-cd hm-dianping
-# 需要 JDK 17 编译（Lombok 兼容）
-mvn spring-boot:run
+docker compose up -d          # 仅 MySQL + Redis + 单体镜像
+cd hm-dianping && mvn spring-boot:run
 ```
 
-访问：
-- API：`http://localhost:8081`
-- 接口文档：`http://localhost:8081/doc.html`
-- 健康检查：`http://localhost:8081/actuator/health`
-
-### 3. 前端
-
-```bash
-cd nginx-1.18.0
-nginx.exe
-```
-
-访问：`http://localhost:8080`
+单体自动化测试：`mvn test -pl hm-dianping -am`
 
 ## 测试账号
 
@@ -73,33 +103,28 @@ nginx.exe
 ## 核心亮点
 
 - JWT + Redis 双 Token（Access 15min + Refresh 7d 自动续期）
-- 秒杀 Lua 预扣 + Stream 异步落库 + DLQ + 订单轮询
-- 缓存穿透/击穿/雪崩组合策略 + Bloom Filter + HyperLogLog UV
-- RBAC 轻量角色鉴权（USER / MERCHANT / ADMIN）
-- Blog 评论、GEO 附近店铺、关注 Feed、**消息通知**、**普通券领取**、**模拟支付**等完整业务
-
-## 运行测试
-
-```bash
-cd hm-dianping
-mvn test
-# 含 JaCoCo 覆盖率报告
-mvn test jacoco:report
-# 报告路径: target/site/jacoco/index.html
-```
-
-当前：**32+ 个自动化用例**（单元 / MockMvc / 集成 E2E）；JaCoCo 行覆盖率目标 **65%+**（需本地 MySQL+Redis 运行 `mvn test jacoco:report`）。
-
-## 压测
-
-见 [docs/LOAD_TEST.md](./docs/LOAD_TEST.md) — PowerShell 脚本或 JMeter `scripts/seckill-load-test.jmx`。
+- 秒杀 Lua 预扣 + **RocketMQ** 异步落库 + 通知事件
+- 企业级分布式锁（八种锁 + RedLock 三节点，见 [DISTRIBUTED_LOCK_GUIDE.md](docs/DISTRIBUTED_LOCK_GUIDE.md)）
+- 缓存穿透/击穿/雪崩 + Bloom Filter + HyperLogLog UV
+- RBAC（USER / MERCHANT / ADMIN）、Feign + Sentinel 限流熔断
 
 ## 文档
 
-- [docs/BLOOM_FILTER_GUIDE.md](./docs/BLOOM_FILTER_GUIDE.md) — **布隆过滤器改造：原理、代码、面试问答（推荐阅读）**
-- [docs/FEATURE_LEARNING_GUIDE.md](./docs/FEATURE_LEARNING_GUIDE.md) — **功能与代码学习指南**
-- [docs/MANUAL_TEST.md](./docs/MANUAL_TEST.md) — **手动测试清单与详细步骤**
-- [ARCHITECTURE.md](./ARCHITECTURE.md) — 架构与改进清单
-- [JWT-Redis混合认证执行流程.md](./JWT-Redis混合认证执行流程.md)
-- [JWT-Redis登录功能实现教程.md](./JWT-Redis登录功能实现教程.md)
-- [项目组件学习清单.md](./项目组件学习清单.md)
+### 学习 & 面试（微服务 — 推荐）
+
+- [docs/MICROSERVICES_STUDY_GUIDE.md](docs/MICROSERVICES_STUDY_GUIDE.md) — **总导航**：学习路径、面试演示脚本
+- [docs/MICROSERVICES.md](docs/MICROSERVICES.md) — 架构速览
+- [docs/MICROSERVICES_AUTH.md](docs/MICROSERVICES_AUTH.md) — Gateway 鉴权
+- [docs/MICROSERVICES_SECKILL.md](docs/MICROSERVICES_SECKILL.md) — 秒杀 + RocketMQ
+- [docs/MICROSERVICES_DATA_FEIGN.md](docs/MICROSERVICES_DATA_FEIGN.md) — 分库 + Feign + BFF
+- [docs/MICROSERVICES_VS_MONOLITH.md](docs/MICROSERVICES_VS_MONOLITH.md) — 单体对照
+- [docs/MICROSERVICES_INTERVIEW_QA.md](docs/MICROSERVICES_INTERVIEW_QA.md) — 面试题集
+- [docs/MICROSERVICES_MODULE_CHECKLIST.md](docs/MICROSERVICES_MODULE_CHECKLIST.md) — 源码勾选清单
+
+### 专题 & 测试
+
+- [docs/DISTRIBUTED_LOCK_GUIDE.md](docs/DISTRIBUTED_LOCK_GUIDE.md) — 分布式锁
+- [docs/BLOOM_FILTER_GUIDE.md](docs/BLOOM_FILTER_GUIDE.md) — 布隆过滤器
+- [docs/MANUAL_TEST.md](docs/MANUAL_TEST.md) — 手动测试（含微服务 API 基址）
+- [docs/LOAD_TEST.md](docs/LOAD_TEST.md) — 秒杀压测
+- [ARCHITECTURE.md](ARCHITECTURE.md) — legacy 单体架构说明

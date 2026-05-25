@@ -1,0 +1,55 @@
+server:
+  port: 9000
+
+spring:
+  application:
+    name: hmdp-gateway
+  main:
+    web-application-type: reactive
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+    sentinel:
+      transport:
+        dashboard: ${SENTINEL_DASHBOARD:127.0.0.1:8858}
+    gateway:
+      discovery:
+        locator:
+          enabled: false
+      routes:
+        - id: user-service
+          uri: lb://hmdp-user-service
+          predicates:
+            - Path=/user/**,/upload/**
+        - id: shop-service
+          uri: lb://hmdp-shop-service
+          predicates:
+            - Path=/shop/**,/shop-type/**,/admin/bloom/**
+        - id: voucher-service
+          uri: lb://hmdp-voucher-service
+          predicates:
+            - Path=/voucher/**,/voucher-order/**
+        - id: social-service
+          uri: lb://hmdp-social-service
+          predicates:
+            - Path=/blog/**,/blog-comments/**,/follow/**,/notify/**
+        - id: search-service
+          uri: lb://hmdp-search-service
+          predicates:
+            - Path=/search/**
+  redis:
+    host: ${HMDP_REDIS_HOST:127.0.0.1}
+    port: ${HMDP_REDIS_PORT:16379}
+    password: ${HMDP_REDIS_PASSWORD:123456}
+
+jwt:
+  secret: hmdp-jwt-secret-key-change-in-prod
+  access-ttl-minutes: 15
+  refresh-ttl-days: 7
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus

@@ -35,6 +35,17 @@ knife4j:
     language: zh-CN
 
 hmdp:
+  lock:
+    default-wait-ms: 3000
+    default-lease-ms: -1
+    seckill-semaphore-permits: 100
+    redlock:
+      enabled: true
+      password: ${HMDP_REDIS_PASSWORD:123456}
+      nodes:
+        - redis://${HMDP_REDIS_HOST:127.0.0.1}:16379
+        - redis://${HMDP_REDIS_HOST:127.0.0.1}:16380
+        - redis://${HMDP_REDIS_HOST:127.0.0.1}:16381
   bloom:
     fail-open: true
     rebuild-cron: "0 0 3 * * ?"

@@ -1,6 +1,9 @@
 # hmdp 魔改版 — 功能与代码学习指南
 
-本文档面向**学习/复习**用途，系统介绍项目在黑马点评原版基础上的全部改进：做了什么、为什么做、代码在哪、数据怎么流转。建议配合 [ARCHITECTURE.md](../ARCHITECTURE.md)、[MANUAL_TEST.md](./MANUAL_TEST.md) 和 Knife4j（`http://127.0.0.1:8081/doc.html`）一起阅读。
+> **注意**：本文档主要面向 **legacy 单体** `hm-dianping`（8081 直连）。  
+> **微服务为默认部署**，请优先阅读 [MICROSERVICES_STUDY_GUIDE.md](./MICROSERVICES_STUDY_GUIDE.md) 与 [MICROSERVICES_MODULE_CHECKLIST.md](./MICROSERVICES_MODULE_CHECKLIST.md)。
+
+本文档面向**学习/复习**用途，系统介绍项目在黑马点评原版基础上的全部改进：做了什么、为什么做、代码在哪、数据怎么流转。建议配合 [ARCHITECTURE.md](../ARCHITECTURE.md)、[MANUAL_TEST.md](./MANUAL_TEST.md) 和 Knife4j（单体 `http://127.0.0.1:8081/doc.html`；微服务 8081–8085 各 `/doc.html`）一起阅读。
 
 ---
 

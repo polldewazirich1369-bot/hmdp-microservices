@@ -1,0 +1,26 @@
+spring:
+  datasource:
+    driver-class-name: com.mysql.jdbc.Driver
+    url: ${HMDP_DB_URL:jdbc:mysql://mysql:3306/hmdp?useSSL=false&serverTimezone=Asia/Shanghai}
+    username: ${HMDP_DB_USER:root}
+    password: ${HMDP_DB_PASSWORD:root}
+  redis:
+    host: ${HMDP_REDIS_HOST:redis}
+    port: ${HMDP_REDIS_PORT:6379}
+    password: ${HMDP_REDIS_PASSWORD:123456}
+
+jwt:
+  secret: ${HMDP_JWT_SECRET:hmdp-jwt-secret-change-me}
+  access-ttl-minutes: 15
+  refresh-ttl-days: 7
+
+hmdp:
+  upload:
+    image-dir: ${HMDP_UPLOAD_DIR:/data/upload/}
+    max-file-size: 2097152
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus,info

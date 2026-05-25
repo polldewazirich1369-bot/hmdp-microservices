@@ -27,4 +27,6 @@ public interface IVoucherOrderService extends IService<VoucherOrder> {
     Result verifyOrder(Long orderId);
 
     void createVoucherOrder(VoucherOrder voucherOrder);
+
+    void processOrderWithLock(VoucherOrder voucherOrder);
 }

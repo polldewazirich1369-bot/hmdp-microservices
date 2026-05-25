@@ -1,5 +1,8 @@
 # hm-dianping 架构说明
 
+> **注意**：本文描述 **legacy 单体** `hm-dianping`（端口 8081、单库 `hmdp`、Redis Stream 秒杀）。  
+> **微服务架构**见 [docs/MICROSERVICES_STUDY_GUIDE.md](docs/MICROSERVICES_STUDY_GUIDE.md) 与 [docs/MICROSERVICES_VS_MONOLITH.md](docs/MICROSERVICES_VS_MONOLITH.md)。
+
 ## 1. 系统概览
 
 单体 Spring Boot 应用 + Redis + MySQL + Nginx 静态前端，端口 **8081**（后端）/ **8080**（前端）。
