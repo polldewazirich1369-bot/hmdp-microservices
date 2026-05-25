@@ -12,14 +12,14 @@ function Stop-PortListener([int]$port) {
     foreach ($line in $lines) {
         $parts = ($line -split '\s+') | Where-Object { $_ -ne '' }
         if ($parts.Count -lt 5) { continue }
-        $pid = [int]$parts[-1]
-        if ($pid -le 4) { continue }
+        $processId = [int]$parts[-1]
+        if ($processId -le 4) { continue }
         try {
-            $proc = Get-Process -Id $pid -ErrorAction Stop
-            Write-Host "  stop port $port -> PID $pid ($($proc.ProcessName))" -ForegroundColor Yellow
-            Stop-Process -Id $pid -Force -ErrorAction Stop
+            $proc = Get-Process -Id $processId -ErrorAction Stop
+            Write-Host "  stop port $port -> PID $processId ($($proc.ProcessName))" -ForegroundColor Yellow
+            Stop-Process -Id $processId -Force -ErrorAction Stop
         } catch {
-            Write-Host "  skip port $port (PID $pid): $_" -ForegroundColor DarkGray
+            Write-Host "  skip port $port (PID $processId): $_" -ForegroundColor DarkGray
         }
     }
 }
