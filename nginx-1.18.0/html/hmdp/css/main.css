@@ -1,59 +1,71 @@
-html {
-    font-size: 12px;
-    width: 100%;
-}
-body{
-    margin: 0;
-}
-html,body,#app{
-    height: 100%;
-}
-
-.el-tabs__item {
-    font-size: 14px;
-    font-weight: bold;
-}
-.el-tabs__active-bar {
-    height: 4px;
-    background-image: linear-gradient(to right, #F63, #f5b9a2);
-}
+/* Tabbar */
 .foot {
-    width: 100%;
-    height: 8%;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    box-shadow: 0 -1px 2px 1px rgba(0, 0, 0, 0.1);
-    position: absolute;
-    bottom: 0;
+  width: 100%;
+  max-width: var(--app-max-width);
+  height: var(--tabbar-height);
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-end;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.06);
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 200;
+  padding-bottom: env(safe-area-inset-bottom, 0);
 }
-.foot .add-btn {
-    width: 38px;
-    height: 38px;
-    box-shadow: 0 0 3px 2px rgba(0, 0, 0, 0.1);
-    border-radius: 18px;
+
+.foot-box {
+  flex: 1;
+  color: var(--color-text-muted);
+  text-align: center;
+  cursor: pointer;
+  padding: var(--space-sm) 0;
+  transition: color 0.2s;
 }
-.foot-box{
-    width: 20%;
-    color: #82848a;
-    text-align: center;
+
+.foot-box.active {
+  color: var(--color-primary);
 }
+
 .foot-view {
-    font-size: 26px;
-}
-.foot-text{
-    font-size: 8px;
-    margin-top: -4px;
-}
-.foot-text, .foot-view{
-    text-align: center;
-}
-.active{
-    color: #ff6633;
+  position: relative;
+  font-size: 22px;
+  line-height: 1.2;
 }
 
-/*element-ui的评价星星间隙*/
-.el-rate__icon {
-    margin-right: 0;
+.foot-badge {
+  position: absolute;
+  top: -4px;
+  right: -10px;
+  min-width: 16px;
+  height: 16px;
+  line-height: 16px;
+  padding: 0 4px;
+  font-size: 10px;
+  color: #fff;
+  background: #ff6633;
+  border-radius: 8px;
+  text-align: center;
 }
 
+.foot-text {
+  font-size: var(--font-size-xs);
+  margin-top: 2px;
+}
+
+.foot-box--publish {
+  position: relative;
+  top: -12px;
+}
+
+.foot .add-btn {
+  width: 44px;
+  height: 44px;
+  box-shadow: var(--shadow-md);
+  border-radius: 50%;
+  border: 3px solid var(--color-bg);
+}

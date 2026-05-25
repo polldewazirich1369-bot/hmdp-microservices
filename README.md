@@ -34,6 +34,9 @@ docker compose up -d
 
 - `sql/02_add_user_role.sql` — 用户角色
 - `sql/04_voucher_order_unique.sql` — 秒杀订单幂等唯一索引（可选）
+- `sql/05_user_passwords.sql` — 测试账号密码
+- `sql/06_notify.sql` — 消息通知表
+- `sql/07_shop_owner.sql` — 店铺商户归属
 
 ### 2. 后端
 
@@ -73,7 +76,7 @@ nginx.exe
 - 秒杀 Lua 预扣 + Stream 异步落库 + DLQ + 订单轮询
 - 缓存穿透/击穿/雪崩组合策略 + Bloom Filter + HyperLogLog UV
 - RBAC 轻量角色鉴权（USER / MERCHANT / ADMIN）
-- Blog 评论、GEO 附近店铺、关注 Feed 等完整业务
+- Blog 评论、GEO 附近店铺、关注 Feed、**消息通知**、**普通券领取**、**模拟支付**等完整业务
 
 ## 运行测试
 
@@ -85,7 +88,7 @@ mvn test jacoco:report
 # 报告路径: target/site/jacoco/index.html
 ```
 
-当前：**25 个自动化用例**（单元 / MockMvc / 集成 E2E）；JaCoCo 行覆盖率约 **55%**（`mvn test jacoco:report` → `target/site/jacoco/index.html`）。
+当前：**32+ 个自动化用例**（单元 / MockMvc / 集成 E2E）；JaCoCo 行覆盖率目标 **65%+**（需本地 MySQL+Redis 运行 `mvn test jacoco:report`）。
 
 ## 压测
 
@@ -93,6 +96,8 @@ mvn test jacoco:report
 
 ## 文档
 
+- [docs/BLOOM_FILTER_GUIDE.md](./docs/BLOOM_FILTER_GUIDE.md) — **布隆过滤器改造：原理、代码、面试问答（推荐阅读）**
+- [docs/FEATURE_LEARNING_GUIDE.md](./docs/FEATURE_LEARNING_GUIDE.md) — **功能与代码学习指南**
 - [docs/MANUAL_TEST.md](./docs/MANUAL_TEST.md) — **手动测试清单与详细步骤**
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — 架构与改进清单
 - [JWT-Redis混合认证执行流程.md](./JWT-Redis混合认证执行流程.md)

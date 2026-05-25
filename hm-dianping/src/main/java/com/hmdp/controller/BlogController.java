@@ -39,6 +39,16 @@ public class BlogController {
         return blogService.likeBlog(id);
     }
 
+    @PutMapping("/{id}")
+    public Result updateBlog(@PathVariable("id") Long id, @RequestBody Blog blog) {
+        return blogService.updateBlog(id, blog);
+    }
+
+    @DeleteMapping("/{id}")
+    public Result deleteBlog(@PathVariable("id") Long id) {
+        return blogService.deleteBlog(id);
+    }
+
     @GetMapping("/of/me")
     public Result queryMyBlog(@RequestParam(value = "current", defaultValue = "1") Integer current) {
         // 获取登录用户
@@ -82,5 +92,15 @@ public class BlogController {
     public Result queryBlogOfFollow(
             @RequestParam("lastId") Long max, @RequestParam(value = "offset", defaultValue = "0") Integer offset){
         return blogService.queryBlogOfFollow(max, offset);
+    }
+
+    @PutMapping("/collect/{id}")
+    public Result collectBlog(@PathVariable("id") Long id) {
+        return blogService.collectBlog(id);
+    }
+
+    @GetMapping("/of/collect")
+    public Result queryCollectBlogs(@RequestParam(value = "current", defaultValue = "1") Integer current) {
+        return blogService.queryCollectBlogs(current);
     }
 }

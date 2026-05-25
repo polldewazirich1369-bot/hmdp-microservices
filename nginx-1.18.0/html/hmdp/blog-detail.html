@@ -6,24 +6,14 @@
   <title>黑马点评</title>
   <!-- 引入样式 -->
   <link rel="stylesheet" href="./css/element.css">
-
-  <link href="./css/blog-detail.css" rel="stylesheet">
+  <link href="./css/theme.css" rel="stylesheet">
+  <link href="./css/components.css" rel="stylesheet">
   <link href="./css/main.css" rel="stylesheet">
-
-  <style type="text/css">
-    .header{
-        position: relative;
-    }
-    .foot-view span{
-        font-size: 12px;
-    }
-    .liked{
-
-    }
-  </style>
+  <link href="./css/blog-detail.css" rel="stylesheet">
 </head>
 <body>
 <div id="app">
+  <div class="app-container page-body-no-tab">
   <div class="header">
     <div class="header-back-btn" @click="goBack"><i class="el-icon-arrow-left"></i></div>
     <div class="header-title"></div>
@@ -47,6 +37,8 @@
         <span class="time">{{formatTime(new Date(blog.createTime))}}</span>
       </div>
       <div style="width: 20%">
+        <div class="logout-btn" v-if="user && user.id === blog.userId" @click="editBlog">编辑</div>
+        <div class="logout-btn" v-if="user && user.id === blog.userId" style="margin-top:6px;color:#f56c6c" @click="deleteBlog">删除</div>
         <div class="logout-btn" @click="follow" v-show="!user || user.id !== blog.userId ">
           {{followed ? '取消关注' : '关注'}}
         </div>
@@ -114,7 +106,12 @@
     </div>
     <div class="blog-divider"></div>
   </div>
-  <div class="foot">
+    <div class="foot">
+    <div class="foot-box">
+      <div class="foot-view"  @click="toggleCollect()">
+        <i class="el-icon-star-on" :style="{color: collected ? '#ff6633' : '#82848a'}"></i>
+      </div>
+    </div>
     <div class="foot-box">
       <div class="foot-view"  @click="addLike()">
         <svg t="1646634642977" class="icon" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="2187" width="26" height="26">
@@ -129,6 +126,7 @@
     <div class="foot-box">
       <div class="foot-view" @click="submitComment"><i class="el-icon-chat-square"></i></div>
     </div>
+  </div>
   </div>
 </div>
 <script src="./js/vue.js"></script>
@@ -154,6 +152,7 @@
       replyTo: null,
       user: {}, // 登录用户
       followed: false, // 是否关注了
+      collected: false,
       _width: 0,
       duration: 300,
       container: null,
@@ -279,6 +278,31 @@
             this.followed = !this.followed
           })
           .catch(this.$message.error)
+      },
+      editBlog() {
+        location.href = "/blog-edit.html?id=" + this.blog.id;
+      },
+      deleteBlog() {
+        this.$confirm("确定删除这篇笔记吗？").then(() => {
+          axios.delete("/blog/" + this.blog.id)
+            .then(() => {
+              this.$message.success("已删除");
+              location.href = "/info.html";
+            })
+            .catch(err => this.$message.error(err));
+        }).catch(() => {});
+      },
+      toggleCollect() {
+        if (!this.user || !this.user.id) {
+          this.$message.warning("请先登录");
+          return;
+        }
+        axios.put("/blog/collect/" + this.blog.id)
+          .then(({data}) => {
+            this.collected = !!data;
+            this.$message.success(this.collected ? "已收藏" : "已取消收藏");
+          })
+          .catch(err => this.$message.error(err));
       },
       formatTime(b) {
         return b.getFullYear() + "年" + (b.getMonth() + 1) + "月" + b.getDate() + "日 ";

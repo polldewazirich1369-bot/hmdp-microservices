@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
+  <title>搜索结果 - 黑马点评</title>
+  <link rel="stylesheet" href="./css/element.css">
+  <link href="./css/theme.css" rel="stylesheet">
+  <link href="./css/components.css" rel="stylesheet">
+  <link href="./css/main.css" rel="stylesheet">
+  <style>
+    .result-wrap { padding: var(--space-md); }
+    .shop-item, .blog-item { padding: 12px; border-bottom: 1px solid #eee; cursor: pointer; }
+    .shop-item:hover, .blog-item:hover { background: #fafafa; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div class="app-container page-body-no-tab">
+    <div class="header">
+      <div class="header-back-btn" @click="goBack"><i class="el-icon-arrow-left"></i></div>
+      <div class="header-title">搜索：{{keyword}}</div>
+    </div>
+    <el-tabs v-model="tab" class="result-wrap">
+      <el-tab-pane label="店铺" name="shop">
+        <div class="shop-item" v-for="s in shops" :key="s.id" @click="toShop(s.id)">
+          <div style="font-weight:600">{{s.name}}</div>
+          <div style="color:#888;font-size:13px">{{s.area}} · {{s.address}}</div>
+        </div>
+        <div v-if="shops.length===0" class="empty-state"><div class="empty-state__title">无匹配店铺</div></div>
+      </el-tab-pane>
+      <el-tab-pane label="笔记" name="blog">
+        <div class="blog-item" v-for="b in blogs" :key="b.id" @click="toBlog(b.id)">
+          <div style="font-weight:600">{{b.title}}</div>
+          <div style="color:#888;font-size:13px;margin-top:4px">{{(b.content||'').substring(0,60)}}...</div>
+        </div>
+        <div v-if="blogs.length===0" class="empty-state"><div class="empty-state__title">无匹配笔记</div></div>
+      </el-tab-pane>
+    </el-tabs>
+  </div>
+</div>
+<script src="./js/vue.js"></script>
+<script src="./js/axios.min.js"></script>
+<script src="./js/element.js"></script>
+<script src="./js/common.js"></script>
+<script>
+  const app = new Vue({
+    el: "#app",
+    data: { util, keyword: "", tab: "shop", shops: [], blogs: [] },
+    created() {
+      this.keyword = util.getUrlParam("q") || "";
+      if (this.keyword) this.doSearch();
+    },
+    methods: {
+      doSearch() {
+        axios.get("/search", { params: { q: this.keyword } })
+          .then(({data}) => {
+            this.shops = (data && data.shops) || [];
+            this.blogs = (data && data.blogs) || [];
+          })
+          .catch(err => this.$message.error(err));
+      },
+      toShop(id) { location.href = "/shop-detail.html?id=" + id; },
+      toBlog(id) { location.href = "/blog-detail.html?id=" + id; },
+      goBack() { history.back(); }
+    }
+  });
+</script>
+</body>
+</html>

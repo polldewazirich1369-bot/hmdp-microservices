@@ -44,6 +44,11 @@ public class Shop implements Serializable {
     private Long typeId;
 
     /**
+     * 商户用户 id
+     */
+    private Long ownerId;
+
+    /**
      * 商铺图片，多个图片以','隔开
      */
     private String images;

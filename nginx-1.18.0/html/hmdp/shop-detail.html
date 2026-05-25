@@ -6,16 +6,14 @@
   <title>黑马点评</title>
   <!-- 引入样式 -->
   <link rel="stylesheet" href="./css/element.css">
-
-  <link href="./css/shop-detail.css" rel="stylesheet">
+  <link href="./css/theme.css" rel="stylesheet">
+  <link href="./css/components.css" rel="stylesheet">
   <link href="./css/main.css" rel="stylesheet">
-
-  <style type="text/css">
-
-  </style>
+  <link href="./css/shop-detail.css" rel="stylesheet">
 </head>
 <body>
 <div id="app">
+  <div class="app-container page-body-no-tab">
   <div class="header">
     <div class="header-back-btn" @click="goBack"><i class="el-icon-arrow-left"></i></div>
     <div class="header-title"></div>
@@ -84,7 +82,7 @@
           <div class="seckill-stock">剩余 <span>{{v.stock}}</span> 张</div>
           <div class="seckill-time">{{formatTime(v)}}</div>
         </div>
-        <div class="voucher-btn" v-else>抢购</div>
+        <div class="voucher-btn" v-else :class="{'disable-btn': v.claimed}" @click="claimVoucher(v)">{{v.claimed ? '已领取' : '立即领取'}}</div>
       </div>
     </div>
   </div>
@@ -139,6 +137,7 @@
   <div class="shop-divider"></div>
   <div class="copyright">
     copyright ©2021 hmdp.com
+  </div>
   </div>
 </div>
 <script src="./js/vue.js"></script>
@@ -196,8 +195,31 @@
         axios.get("/voucher/list/" + shopId)
         .then(({data}) => {
           this.vouchers = data;
+          if (sessionStorage.getItem("token")) {
+            this.markClaimed();
+          }
         })
         .catch(this.$message.error)
+      },
+      markClaimed() {
+        axios.get("/voucher-order/my").then(({data}) => {
+          const ids = new Set((data || []).map(o => o.voucherId));
+          this.vouchers.forEach(v => { if (!v.type) v.claimed = ids.has(v.id); });
+        }).catch(() => {});
+      },
+      claimVoucher(v) {
+        if (!sessionStorage.getItem("token")) {
+          this.$message.error("请先登录");
+          setTimeout(() => location.href = "/login.html", 200);
+          return;
+        }
+        if (v.claimed) return;
+        axios.post("/voucher/" + v.id + "/claim")
+          .then(() => {
+            this.$message.success("领取成功");
+            v.claimed = true;
+          })
+          .catch(err => this.$message.error(err));
       },
       formatTime(v){
         let b = new Date(v.beginTime);
@@ -240,10 +262,45 @@
         let id = v.id;
         axios.post("/voucher-order/seckill/" + id)
         .then(({data}) => {
-          this.$message.success("抢购成功，订单id：" + data)
-          this.queryVoucher(util.getUrlParam("id"));
+          this.pollOrderStatus(data);
         })
         .catch(err => this.$message.error(err))
+      },
+      pollOrderStatus(orderId) {
+        const loading = this.$message({
+          message: "订单处理中...",
+          duration: 0,
+          iconClass: "el-icon-loading"
+        });
+        let attempts = 0;
+        const poll = () => {
+          attempts++;
+          axios.get("/voucher-order/" + orderId)
+            .then(({data}) => {
+              if (data && data.status >= 1) {
+                loading.close();
+                const statusText = data.status === 1 ? "下单成功，待支付" : "订单状态：" + data.status;
+                this.$message.success(statusText + "（订单号 " + orderId + "）");
+                this.queryVoucher(util.getUrlParam("id"));
+                return;
+              }
+              if (attempts >= 10) {
+                loading.close();
+                this.$message.warning("订单处理中，请稍后在「我的券包」查看，订单号：" + orderId);
+                return;
+              }
+              setTimeout(poll, 1000);
+            })
+            .catch(() => {
+              if (attempts >= 10) {
+                loading.close();
+                this.$message.warning("订单查询超时，订单号：" + orderId);
+                return;
+              }
+              setTimeout(poll, 1000);
+            });
+        };
+        setTimeout(poll, 500);
       }
     }
   })

@@ -3,29 +3,25 @@
 <head>
   <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
-  <title>黑马点评</title>
-  <!-- 引入样式 -->
+  <title>首页 - 黑马点评</title>
   <link rel="stylesheet" href="./css/element.css">
-
-  <link href="./css/index.css" rel="stylesheet">
+  <link href="./css/theme.css" rel="stylesheet">
+  <link href="./css/components.css" rel="stylesheet">
   <link href="./css/main.css" rel="stylesheet">
-
-  <style type="text/css">
-      .el-input__inner {
-          border-radius: 20px;
-      }
-  </style>
+  <link href="./css/index.css" rel="stylesheet">
 </head>
 <body>
 <div id="app">
+  <div class="app-container">
   <div class="search-bar">
     <div class="city-btn">杭州 <i class="el-icon-arrow-down"></i></div>
     <div class="search-input">
-      <el-input size="mini" placeholder="请输入商户名、地点">
+      <el-input size="mini" v-model="keyword" placeholder="请输入商户名、地点"
+                @keyup.enter.native="doSearch">
         <i slot="prefix" class="el-input__icon el-icon-search"></i>
       </el-input>
     </div>
-    <div class="header-icon" @click="toPage(4)"><i class="el-icon-user"></i></div>
+    <div class="header-icon" @click="toInfo"><i class="el-icon-user"></i></div>
   </div>
   <div class="type-list">
     <div class="type-box" v-for="t in types" :key="t.id" @click="toShopList(t.id, t.name)">
@@ -50,6 +46,7 @@
     </div>
   </div>
   <foot-bar :active-btn="1"></foot-bar>
+  </div>
 </div>
 <script src="./js/vue.js"></script>
 <script src="./js/axios.min.js"></script>
@@ -66,6 +63,7 @@
       types: [], // 类型列表
       blogs: [], // 播客列表
       current: 1,// blog的页码
+      keyword: "",
     },
     created() {
       // 查询类型
@@ -131,6 +129,17 @@
       },
       toBlogDetail(b) {
         location.href = "/blog-detail.html?id=" + b.id
+      },
+      toInfo() {
+        location.href = "/info.html"
+      },
+      doSearch() {
+        const name = (this.keyword || "").trim();
+        if (!name) {
+          this.$message.warning("请输入商户名");
+          return;
+        }
+        location.href = "/search-result.html?q=" + encodeURIComponent(name);
       }
     }
   })

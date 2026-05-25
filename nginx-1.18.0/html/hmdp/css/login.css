@@ -1,63 +1,96 @@
-.login-container{
-    height: 100%;
-}
-.header{
-    width: 100%;
-    height: 7%;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    border-bottom: 2px solid #ff6633;
-}
-.header-back-btn{
-    width: 10%;
-    color: #ff6633;
-    font-size: 22px;
-}
-.header-title {
-    width: 90%;
-    text-align: center;
-    font-size: 18px;
-    font-family: Hiragino Sans GB,Arial,Helvetica,"\5B8B\4F53",sans-serif;
+.login-container {
+  min-height: 100vh;
+  background: linear-gradient(180deg, var(--color-primary-bg) 0%, var(--color-bg-page) 40%);
 }
 
-.content{
-    height: 93%;
-    background-color: #f7f5f5;
-    padding: 10px;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
+.login-container .header {
+  background: transparent;
+  border-bottom: none;
+}
+
+.login-container .header-back-btn {
+  color: var(--color-primary);
+}
+
+.login-container .content {
+  min-height: calc(100vh - var(--header-height));
+  padding: var(--space-md);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
 }
 
 .login-form {
-    height: 85%;
+  flex: 1;
 }
+
+.login-form .el-input {
+  margin-bottom: var(--space-md);
+}
+
+.login-form .el-input__inner {
+  border-radius: var(--radius-full);
+  height: 44px;
+  border-color: var(--color-border);
+}
+
+.login-form .el-button {
+  border-radius: var(--radius-full);
+  height: 44px;
+  font-size: var(--font-size-md);
+  font-weight: 600;
+}
+
 .login-radio {
-    height: 15%;
-    width: 100%;
-    display: flex;
-    align-items: start;
+  padding: var(--space-lg) var(--space-sm);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  line-height: 1.6;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
 }
+
+.login-radio a {
+  color: var(--color-primary);
+}
+
 input[type="radio"] + label::before {
-    content: "\a0"; /*不换行空格*/
-    display: inline-block;
-    vertical-align: middle;
-    font-size: 12px;
-    width: 0.7em;
-    height: 0.7em;
-    margin-right: .4em;
-    border-radius: 50%;
-    border: 2px solid #F63;
-    text-indent: .15em;
-    line-height: 1; 
-    padding: .2em;
+  content: "\a0";
+  display: inline-block;
+  vertical-align: middle;
+  width: 0.85em;
+  height: 0.85em;
+  margin-right: 0.4em;
+  border-radius: 50%;
+  border: 2px solid var(--color-primary);
+  line-height: 1;
+  padding: 0.15em;
 }
+
 input[type="radio"]:checked + label::before {
-    background-color: #F63;
-    background-clip: content-box;
-    padding: .2em;
+  background-color: var(--color-primary);
+  background-clip: content-box;
 }
+
 input[type="radio"] {
-    opacity: 0;
+  opacity: 0;
+  position: absolute;
+}
+
+.login-link {
+  text-align: right;
+  margin-top: var(--space-md);
+  font-size: var(--font-size-sm);
+}
+
+.login-link a {
+  color: var(--color-text);
+}
+
+.login-hint {
+  text-align: center;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  margin: var(--space-sm) 0;
 }

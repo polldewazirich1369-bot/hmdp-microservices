@@ -1,48 +1,59 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
   <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
   <title>消息 - 黑马点评</title>
   <link rel="stylesheet" href="./css/element.css">
+  <link href="./css/theme.css" rel="stylesheet">
+  <link href="./css/components.css" rel="stylesheet">
   <link href="./css/main.css" rel="stylesheet">
   <style>
-    .msg-header { line-height: 44px; text-align: center; font-size: 18px; border-bottom: 2px solid #f63; }
-    .msg-list { padding: 10px 15px; height: calc(100vh - 120px); overflow-y: auto; }
+    .msg-toolbar { display:flex; justify-content:flex-end; padding: 8px 16px; }
+    .msg-list { padding: var(--space-md) 0; }
     .msg-item {
-      display: flex; padding: 12px 0; border-bottom: 1px solid #f0f0f0; align-items: flex-start;
+      display: flex;
+      padding: var(--space-md) var(--space-lg);
+      border-bottom: 1px solid var(--color-border-light);
+      align-items: flex-start;
+      cursor: pointer;
     }
+    .msg-item.unread { background: #fff8f5; }
     .msg-icon {
-      width: 44px; height: 44px; border-radius: 50%; background: #fff7f2;
-      display: flex; align-items: center; justify-content: center; color: #f63; font-size: 22px;
-      flex-shrink: 0;
+      width: 44px; height: 44px; border-radius: 50%;
+      background: var(--color-primary-bg);
+      display: flex; align-items: center; justify-content: center;
+      color: var(--color-primary); font-size: 20px; flex-shrink: 0;
     }
-    .msg-body { margin-left: 12px; flex: 1; }
-    .msg-title { font-size: 15px; font-weight: bold; margin-bottom: 4px; }
-    .msg-text { font-size: 13px; color: #666; line-height: 1.4; }
-    .msg-time { font-size: 11px; color: #bbb; margin-top: 4px; }
-    .msg-empty { text-align: center; padding: 60px 20px; color: #999; }
+    .msg-body { margin-left: var(--space-md); flex: 1; }
+    .msg-text { font-size: var(--font-size-sm); color: var(--color-text-secondary); line-height: 1.5; }
+    .msg-time { font-size: var(--font-size-xs); color: var(--color-text-muted); margin-top: var(--space-xs); }
   </style>
 </head>
 <body>
 <div id="app">
-  <div class="msg-header">消息</div>
-  <div class="msg-list">
-    <div class="msg-item" v-for="m in messages" :key="m.id">
-      <div class="msg-icon"><i :class="m.icon"></i></div>
-      <div class="msg-body">
-        <div class="msg-title">{{m.title}}</div>
-        <div class="msg-text">{{m.content}}</div>
-        <div class="msg-time">{{m.time}}</div>
+  <div class="app-container page-body">
+    <div class="page-header">
+      <div style="width:36px"></div>
+      <div class="page-header__title">消息</div>
+      <div style="width:36px;font-size:12px;color:#ff6633;cursor:pointer" @click="markAllRead">全部已读</div>
+    </div>
+    <div class="msg-list">
+      <div class="msg-item" :class="{unread: !m.readFlag}" v-for="m in messages" :key="m.id" @click="readOne(m)">
+        <div class="msg-icon"><i :class="iconOf(m.type)"></i></div>
+        <div class="msg-body">
+          <div class="msg-text">{{m.content}}</div>
+          <div class="msg-time">{{m.createTime}}</div>
+        </div>
+      </div>
+      <div v-if="messages.length === 0 && loaded" class="empty-state">
+        <div class="empty-state__icon"><i class="el-icon-chat-dot-round"></i></div>
+        <div class="empty-state__title">暂无消息</div>
+        <div class="empty-state__desc">点赞、评论、关注等互动通知会出现在这里</div>
       </div>
     </div>
-    <div v-if="messages.length === 0" class="msg-empty">
-      <i class="el-icon-chat-dot-round" style="font-size:48px;color:#ddd"></i>
-      <p>暂无消息</p>
-      <p style="font-size:12px">点赞、评论、关注等互动通知会出现在这里</p>
-    </div>
+    <foot-bar :active-btn="3"></foot-bar>
   </div>
-  <foot-bar :active-btn="3"></foot-bar>
 </div>
 <script src="./js/vue.js"></script>
 <script src="./js/axios.min.js"></script>
@@ -52,16 +63,30 @@
 <script>
   const app = new Vue({
     el: "#app",
-    data: {
-      messages: [
-        {
-          id: 1,
-          icon: "el-icon-bell",
-          title: "系统通知",
-          content: "欢迎使用黑马点评魔改版，后端已支持 JWT 双 Token、秒杀、评论等功能。",
-          time: "今天"
+    data: { messages: [], loaded: false },
+    created() { this.loadMessages(); },
+    methods: {
+      loadMessages() {
+        axios.get("/notify/list")
+          .then(({data}) => { this.messages = data || []; })
+          .catch(() => { this.messages = []; })
+          .finally(() => { this.loaded = true; });
+      },
+      iconOf(type) {
+        const map = {LIKE: 'el-icon-star-on', COMMENT: 'el-icon-chat-line-round', FOLLOW: 'el-icon-user', SECKILL: 'el-icon-s-goods', SYSTEM: 'el-icon-bell'};
+        return map[type] || 'el-icon-bell';
+      },
+      readOne(m) {
+        if (!m.readFlag) {
+          axios.put("/notify/read/" + m.id).then(() => { m.readFlag = true; });
         }
-      ]
+      },
+      markAllRead() {
+        axios.put("/notify/read-all").then(() => {
+          this.messages.forEach(m => m.readFlag = true);
+          this.$message.success("已全部标记为已读");
+        });
+      }
     }
   });
 </script>

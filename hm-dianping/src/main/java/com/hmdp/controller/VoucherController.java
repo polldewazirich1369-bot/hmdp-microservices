@@ -63,4 +63,10 @@ public class VoucherController {
     public Result queryVoucherOfShop(@PathVariable("shopId") Long shopId) {
        return voucherService.queryVoucherOfShop(shopId);
     }
+
+    @PostMapping("/{id}/claim")
+    @ApiOperation("领取普通券")
+    public Result claimVoucher(@PathVariable("id") Long voucherId) {
+        return voucherService.claimVoucher(voucherId);
+    }
 }

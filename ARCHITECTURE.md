@@ -28,10 +28,18 @@ flowchart TB
 
 | 问题 | 方案 | 实现 |
 |------|------|------|
-| 穿透 | 空值缓存 + Bloom Filter | `CacheClient` + Redisson `shop:bloom` |
+| 穿透 | 空值缓存 + Bloom Filter | `CacheClient` + [`BloomFilterManager`](hm-dianping/src/main/java/com/hmdp/bloom/BloomFilterManager.java) |
 | 击穿 | 逻辑过期 + 异步重建 | 热门店铺 `cache:shop:hot:{id}` |
 | 雪崩 | 随机 TTL | `CacheClient.randomTtl()` |
-| 预热 | 启动加载 | `CacheWarmupRunner` |
+| 预热 | 启动加载 | `CacheWarmupRunner` + `bloomFilterManager.rebuildAll()` |
+
+### 布隆过滤器（企业级）
+
+- **统一管理**：[`BloomFilterManager`](hm-dianping/src/main/java/com/hmdp/bloom/BloomFilterManager.java) + [`BloomFilterProperties`](hm-dianping/src/main/java/com/hmdp/config/BloomFilterProperties.java)
+- **覆盖域**：`shop:bloom`（店铺详情）、`blog:bloom`（笔记详情/收藏）、`voucher:bloom`（领券/秒杀）
+- **写入时机**：启动全量 rebuild、新增实体时 `add`、每日定时 rebuild（`BloomFilterRebuildScheduler`）
+- **运维**：`GET/POST /admin/bloom/*`（ADMIN）；健康检查 `bloomFilterHealth`；Prometheus 指标 `hmdp.bloom.reject` / `false_positive` / `rebuild`
+- **删除策略**：标准 Bloom 不支持删元素；删除后依赖 DB 兜底 + 定时 rebuild 收敛
 
 ## 4. 秒杀链路
 
@@ -68,5 +76,10 @@ flowchart TB
 - [x] 秒杀订单查询 API + 用户券唯一索引
 - [x] Bean Validation + 统一异常
 - [x] Knife4j + Actuator + Prometheus 指标
-- [x] Docker Compose 一键中间件
-- [x] 上传目录可配置 + 文件类型/大小校验
+- [x] Docker Compose 一键中间件 + **后端 Dockerfile**
+- [x] 首页商户搜索、资料编辑、秒杀订单轮询、普通券领取
+- [x] 消息通知中心（点赞/评论/关注/秒杀）
+- [x] 商户轻量面板、笔记编辑/删除
+- [x] 模拟支付 + 15 分钟未支付自动取消
+- [x] SmsSender 可插拔短信、TraceId 日志、Prometheus 登录指标
+- [x] GitHub Actions CI

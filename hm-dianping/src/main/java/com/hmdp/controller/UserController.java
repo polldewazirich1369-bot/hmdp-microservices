@@ -6,6 +6,7 @@ import com.hmdp.dto.LoginFormDTO;
 import com.hmdp.dto.RefreshTokenDTO;
 import com.hmdp.dto.Result;
 import com.hmdp.dto.UserDTO;
+import com.hmdp.dto.UserInfoUpdateDTO;
 import com.hmdp.entity.User;
 import com.hmdp.entity.UserInfo;
 import com.hmdp.service.IUserInfoService;
@@ -115,5 +116,11 @@ public class UserController {
     @GetMapping("/sign/count")
     public Result signCount(){
         return userService.signCount();
+    }
+
+    @PutMapping("/info")
+    @ApiOperation("更新当前用户资料")
+    public Result updateInfo(@Valid @RequestBody UserInfoUpdateDTO dto) {
+        return userInfoService.updateMyInfo(dto);
     }
 }

@@ -4,15 +4,20 @@ import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.hmdp.bloom.BloomFilterDomain;
+import com.hmdp.bloom.BloomFilterManager;
 import com.hmdp.dto.Result;
 import com.hmdp.dto.ScrollResult;
 import com.hmdp.dto.UserDTO;
 import com.hmdp.entity.Blog;
 import com.hmdp.entity.Follow;
 import com.hmdp.entity.User;
+import com.hmdp.enums.NotifyType;
+import com.hmdp.enums.UserRole;
 import com.hmdp.mapper.BlogMapper;
 import com.hmdp.service.IBlogService;
 import com.hmdp.service.IFollowService;
+import com.hmdp.service.INotifyService;
 import com.hmdp.service.IUserService;
 import com.hmdp.utils.SystemConstants;
 import com.hmdp.utils.UserHolder;
@@ -28,6 +33,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import static com.hmdp.utils.RedisConstants.BLOG_COLLECT_KEY;
 import static com.hmdp.utils.RedisConstants.BLOG_LIKED_KEY;
 import static com.hmdp.utils.RedisConstants.FEED_KEY;
 
@@ -54,6 +60,12 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements IB
     @Resource
     private UvHelper uvHelper;
 
+    @Resource
+    private INotifyService notifyService;
+
+    @Resource
+    private BloomFilterManager bloomFilterManager;
+
     @Override
     public Result queryHotBlog(Integer current) {
         // 根据用户查询
@@ -72,9 +84,12 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements IB
 
     @Override
     public Result queryBlogById(Long id, String visitorKey) {
-        // 1.查询blog
+        if (!bloomFilterManager.mightContain(BloomFilterDomain.BLOG, id)) {
+            return Result.fail("笔记不存在！");
+        }
         Blog blog = getById(id);
         if (blog == null) {
+            bloomFilterManager.recordFalsePositive(BloomFilterDomain.BLOG);
             return Result.fail("笔记不存在！");
         }
         // 2.查询blog有关的用户
@@ -114,6 +129,13 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements IB
             // 3.2.保存用户到Redis的set集合  zadd key value score
             if (isSuccess) {
                 stringRedisTemplate.opsForZSet().add(key, userId.toString(), System.currentTimeMillis());
+                Blog blog = getById(id);
+                if (blog != null) {
+                    User liker = userService.getById(userId);
+                    String name = liker != null ? liker.getNickName() : "有人";
+                    notifyService.sendNotify(blog.getUserId(), NotifyType.LIKE,
+                            name + " 赞了你的笔记《" + blog.getTitle() + "》", id);
+                }
             }
         } else {
             // 4.如果已点赞，取消点赞
@@ -158,6 +180,7 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements IB
         if(!isSuccess){
             return Result.fail("新增笔记失败!");
         }
+        bloomFilterManager.add(BloomFilterDomain.BLOG, blog.getId());
         // 3.查询笔记作者的所有粉丝 select * from tb_follow where follow_user_id = ?
         List<Follow> follows = followService.query().eq("follow_user_id", user.getId()).list();
         // 4.推送笔记id给所有粉丝
@@ -170,6 +193,47 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements IB
         }
         // 5.返回id
         return Result.ok(blog.getId());
+    }
+
+    @Override
+    public Result updateBlog(Long id, Blog blog) {
+        UserDTO user = UserHolder.getUser();
+        Blog existing = getById(id);
+        if (existing == null) {
+            return Result.fail("笔记不存在");
+        }
+        if (!existing.getUserId().equals(user.getId()) && !UserRole.ADMIN.name().equals(user.getRole())) {
+            return Result.fail("无权编辑");
+        }
+        existing.setTitle(blog.getTitle());
+        existing.setContent(blog.getContent());
+        if (blog.getImages() != null) {
+            existing.setImages(blog.getImages());
+        }
+        if (blog.getShopId() != null) {
+            existing.setShopId(blog.getShopId());
+        }
+        updateById(existing);
+        return Result.ok();
+    }
+
+    @Override
+    public Result deleteBlog(Long id) {
+        UserDTO user = UserHolder.getUser();
+        Blog blog = getById(id);
+        if (blog == null) {
+            return Result.fail("笔记不存在");
+        }
+        if (!blog.getUserId().equals(user.getId()) && !UserRole.ADMIN.name().equals(user.getRole())) {
+            return Result.fail("无权删除");
+        }
+        removeById(id);
+        stringRedisTemplate.delete(BLOG_LIKED_KEY + id);
+        List<Follow> fans = followService.query().eq("follow_user_id", blog.getUserId()).list();
+        for (Follow fan : fans) {
+            stringRedisTemplate.opsForZSet().remove(FEED_KEY + fan.getUserId(), id.toString());
+        }
+        return Result.ok();
     }
 
     @Override
@@ -219,6 +283,49 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements IB
         r.setMinTime(minTime);
 
         return Result.ok(r);
+    }
+
+    @Override
+    public Result collectBlog(Long id) {
+        UserDTO user = UserHolder.getUser();
+        if (user == null) {
+            return Result.fail("请先登录");
+        }
+        if (!bloomFilterManager.mightContain(BloomFilterDomain.BLOG, id)) {
+            return Result.fail("笔记不存在");
+        }
+        Blog blog = getById(id);
+        if (blog == null) {
+            return Result.fail("笔记不存在");
+        }
+        String key = BLOG_COLLECT_KEY + user.getId();
+        Boolean member = stringRedisTemplate.opsForSet().isMember(key, id.toString());
+        if (Boolean.TRUE.equals(member)) {
+            stringRedisTemplate.opsForSet().remove(key, id.toString());
+            return Result.ok(false);
+        }
+        stringRedisTemplate.opsForSet().add(key, id.toString());
+        return Result.ok(true);
+    }
+
+    @Override
+    public Result queryCollectBlogs(Integer current) {
+        UserDTO user = UserHolder.getUser();
+        if (user == null) {
+            return Result.fail("请先登录");
+        }
+        String key = BLOG_COLLECT_KEY + user.getId();
+        Set<String> ids = stringRedisTemplate.opsForSet().members(key);
+        if (ids == null || ids.isEmpty()) {
+            return Result.ok(Collections.emptyList());
+        }
+        List<Long> blogIds = ids.stream().map(Long::valueOf).collect(Collectors.toList());
+        List<Blog> blogs = listByIds(blogIds);
+        blogs.forEach(b -> {
+            queryBlogUser(b);
+            isBlogLiked(b);
+        });
+        return Result.ok(blogs);
     }
 
     private void queryBlogUser(Blog blog) {

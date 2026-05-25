@@ -7,10 +7,14 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.hmdp.dto.BlogCommentsVO;
 import com.hmdp.dto.Result;
 import com.hmdp.dto.UserDTO;
+import com.hmdp.entity.Blog;
 import com.hmdp.entity.BlogComments;
 import com.hmdp.entity.User;
+import com.hmdp.enums.NotifyType;
 import com.hmdp.mapper.BlogCommentsMapper;
 import com.hmdp.service.IBlogCommentsService;
+import com.hmdp.service.IBlogService;
+import com.hmdp.service.INotifyService;
 import com.hmdp.service.IUserService;
 import com.hmdp.utils.SystemConstants;
 import com.hmdp.utils.UserHolder;
@@ -29,6 +33,12 @@ public class BlogCommentsServiceImpl extends ServiceImpl<BlogCommentsMapper, Blo
 
     @Resource
     private IUserService userService;
+
+    @Resource
+    private IBlogService blogService;
+
+    @Resource
+    private INotifyService notifyService;
 
     @Override
     public Result saveComment(BlogComments comment) {
@@ -56,6 +66,13 @@ public class BlogCommentsServiceImpl extends ServiceImpl<BlogCommentsMapper, Blo
         comment.setCreateTime(LocalDateTime.now());
         comment.setUpdateTime(LocalDateTime.now());
         save(comment);
+        Blog blog = blogService.getById(comment.getBlogId());
+        if (blog != null && !blog.getUserId().equals(user.getId())) {
+            User u = userService.getById(user.getId());
+            String name = u != null ? u.getNickName() : "有人";
+            notifyService.sendNotify(blog.getUserId(), NotifyType.COMMENT,
+                    name + " 评论了你的笔记《" + blog.getTitle() + "》", comment.getBlogId());
+        }
         return Result.ok(comment.getId());
     }
 

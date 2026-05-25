@@ -3,134 +3,139 @@
 <head>
   <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
-  <title>黑马点评</title>
-  <!-- 引入样式 -->
+  <title>资料编辑 - 黑马点评</title>
   <link rel="stylesheet" href="./css/element.css">
+  <link href="./css/theme.css" rel="stylesheet">
+  <link href="./css/components.css" rel="stylesheet">
   <link href="./css/main.css" rel="stylesheet">
   <link href="./css/info.css" rel="stylesheet">
-
-  <style type="text/css">
-
+  <style>
+    .edit-form { padding: var(--space-md) var(--space-lg); }
+    .edit-form .el-form-item { margin-bottom: 18px; }
+    .save-bar { padding: var(--space-lg); }
   </style>
 </head>
 <body>
 <div id="app">
+  <div class="app-container page-body-no-tab">
   <div class="header">
-    <div class="header-back-btn" @click="goBack" ><i class="el-icon-arrow-left"></i></div>
-    <div class="header-title">资料编辑&nbsp;&nbsp;&nbsp;</div>
+    <div class="header-back-btn" @click="goBack"><i class="el-icon-arrow-left"></i></div>
+    <div class="header-title">资料编辑</div>
   </div>
-  <div class="edit-container">
-    <div class="info-box">
-      <div class="info-item">
-        <div class="info-label">头像</div>
-        <div class="info-btn">
-          <img width="35" :src="user.icon || '/imgs/icons/default-icon.png'" alt="">
-          <div><i class="el-icon-arrow-right"></i></div>
-        </div>
-      </div>
-      <div class="divider"></div>
-      <div class="info-item">
-        <div class="info-label">昵称</div>
-        <div class="info-btn">
-          <div>{{user.nickName}}</div>
-          <div>
-            <i class="el-icon-arrow-right"></i>
-          </div>
-        </div>
-      </div>
-      <div class="divider"></div>
-      <div class="info-item">
-        <div class="info-label">个人介绍</div>
-        <div class="info-btn">
-          <div style="overflow: hidden; width: 150px;text-align: right">{{info.introduce || '介绍一下自己'}}</div>
-          <div>
-            <i class="el-icon-arrow-right"></i>
-          </div>
-        </div>
+  <div class="edit-form">
+    <div style="text-align:center;padding:12px 0">
+      <img :src="form.icon || user.icon || '/imgs/icons/default-icon.png'" width="64" height="64" style="border-radius:50%" alt="">
+      <div style="margin-top:8px">
+        <el-button size="mini" @click="openAvatar">更换头像</el-button>
+        <input type="file" ref="avatarInput" accept="image/*" style="display:none" @change="uploadAvatar">
       </div>
     </div>
-    <div class="info-box">
-      <div class="info-item">
-        <div class="info-label">性别</div>
-        <div class="info-btn">
-          <div>{{info.gender || '选择'}}</div>
-          <div><i class="el-icon-arrow-right"></i></div>
-        </div>
-      </div>
-      <div class="divider"></div>
-      <div class="info-item">
-        <div class="info-label">城市</div>
-        <div class="info-btn">
-          <div>{{info.city || '选择'}}</div>
-          <div><i class="el-icon-arrow-right"></i></div>
-        </div>
-      </div>
-      <div class="divider"></div>
-      <div class="info-item">
-        <div class="info-label">生日</div>
-        <div class="info-btn">
-          <div>{{info.birthday || '添加'}}</div>
-          <div><i class="el-icon-arrow-right"></i></div>
-        </div>
-      </div>
-    </div>
-
-    <div class="info-box">
-      <div class="info-item">
-        <div class="info-label">我的积分</div>
-        <div class="info-btn">
-          <div>查看积分</div>
-          <div><i class="el-icon-arrow-right"></i></div>
-        </div>
-      </div>
-      <div class="divider"></div>
-      <div class="info-item">
-        <div class="info-label">会员等级</div>
-        <div class="info-btn">
-          <div><a href="javascript:void(0)">成为VIP尊享特权</a></div>
-          <div><i class="el-icon-arrow-right"></i></div>
-        </div>
-      </div>
+    <el-form label-width="80px" size="small">
+      <el-form-item label="昵称">
+        <el-input v-model="form.nickName" maxlength="32" placeholder="请输入昵称"></el-input>
+      </el-form-item>
+      <el-form-item label="个人介绍">
+        <el-input type="textarea" v-model="form.introduce" maxlength="128" rows="3" placeholder="介绍一下自己"></el-input>
+      </el-form-item>
+      <el-form-item label="性别">
+        <el-radio-group v-model="form.gender">
+          <el-radio :label="false">男</el-radio>
+          <el-radio :label="true">女</el-radio>
+        </el-radio-group>
+      </el-form-item>
+      <el-form-item label="城市">
+        <el-input v-model="form.city" maxlength="64" placeholder="所在城市"></el-input>
+      </el-form-item>
+      <el-form-item label="生日">
+        <el-date-picker v-model="form.birthday" type="date" value-format="yyyy-MM-dd" placeholder="选择日期" style="width:100%"></el-date-picker>
+      </el-form-item>
+    </el-form>
+    <div class="save-bar">
+      <el-button type="primary" style="width:100%" :loading="saving" @click="saveInfo">保存</el-button>
     </div>
   </div>
   <foot-bar :active-btn="4"></foot-bar>
+  </div>
 </div>
 <script src="./js/vue.js"></script>
 <script src="./js/axios.min.js"></script>
-<!-- 引入组件库 -->
 <script src="./js/element.js"></script>
 <script src="./js/common.js"></script>
 <script src="./js/footer.js"></script>
 <script>
-
   const app = new Vue({
     el: "#app",
     data: {
-      user: "",
-      info: {},
+      user: {},
+      form: {
+        nickName: "",
+        introduce: "",
+        gender: false,
+        city: "",
+        birthday: "",
+        icon: ""
+      },
+      saving: false
     },
     created() {
-      this.checkLogin();
+      this.loadProfile();
     },
     methods: {
-      checkLogin() {
-        // 查询用户信息
+      loadProfile() {
         axios.get("/user/me")
-        .then(({data}) => {
-          this.user = data;
-          this.info = JSON.parse(sessionStorage.getItem("userInfo")) || {}
-        })
-        .catch(err => {
-          this.$message.error(err);
-          setTimeout(() => location.href = "login.html", 1000)
-        })
+          .then(({data}) => {
+            this.user = data;
+            this.form.nickName = data.nickName || "";
+            this.form.icon = data.icon || "";
+            return axios.get("/user/info/" + data.id);
+          })
+          .then(({data}) => {
+            if (data) {
+              this.form.introduce = data.introduce || "";
+              this.form.city = data.city || "";
+              if (data.gender !== null && data.gender !== undefined) {
+                this.form.gender = data.gender;
+              }
+              this.form.birthday = data.birthday || "";
+            }
+          })
+          .catch(() => {
+            this.$message.error("请先登录");
+            setTimeout(() => location.href = "login.html", 1000);
+          });
       },
-      goBack(){
+      saveInfo() {
+        this.saving = true;
+        axios.put("/user/info", this.form)
+          .then(({data}) => {
+            this.$message.success("保存成功");
+            this.user.nickName = this.form.nickName;
+            sessionStorage.setItem("userInfo", JSON.stringify(data || {}));
+            sessionStorage.setItem("nickName", this.form.nickName);
+          })
+          .catch(err => this.$message.error(err))
+          .finally(() => { this.saving = false; });
+      },
+      goBack() {
         history.back();
+      },
+      openAvatar() {
+        this.$refs.avatarInput.click();
+      },
+      uploadAvatar(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        const formData = new FormData();
+        formData.append("file", file);
+        axios.post("/upload/blog", formData)
+          .then(({data}) => {
+            this.form.icon = "/imgs" + data;
+            this.$message.success("头像上传成功，请保存");
+          })
+          .catch(err => this.$message.error(err));
       }
-    },
-
-  })
+    }
+  });
 </script>
 </body>
 </html>

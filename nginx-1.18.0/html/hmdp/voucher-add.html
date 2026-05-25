@@ -1,76 +1,81 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
   <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
-  <title>发布优惠券</title>
+  <title>发布优惠券 - 黑马点评</title>
   <link rel="stylesheet" href="./css/element.css">
+  <link href="./css/theme.css" rel="stylesheet">
+  <link href="./css/components.css" rel="stylesheet">
   <link href="./css/main.css" rel="stylesheet">
   <style>
-    .page { padding: 15px; max-width: 480px; margin: 0 auto; }
-    .header { display: flex; align-items: center; margin-bottom: 15px; }
-    .header-back { font-size: 20px; margin-right: 10px; cursor: pointer; }
-    .header-title { font-size: 18px; font-weight: bold; flex: 1; text-align: center; margin-right: 30px; }
-    .form-item { margin-bottom: 12px; }
-    .form-item label { display: block; font-size: 14px; color: #666; margin-bottom: 4px; }
-    .hint { font-size: 12px; color: #999; margin-top: 8px; }
+    .form-page { padding: var(--space-lg); }
+    .form-item { margin-bottom: var(--space-md); }
+    .form-item label { display: block; font-size: var(--font-size-sm); color: var(--color-text-secondary); margin-bottom: var(--space-xs); }
+    .form-hint { font-size: var(--font-size-xs); color: var(--color-text-muted); margin-top: var(--space-md); line-height: 1.5; }
   </style>
 </head>
 <body>
 <div id="app">
-  <div class="page">
-    <div class="header">
-      <div class="header-back" @click="goBack"><i class="el-icon-arrow-left"></i></div>
-      <div class="header-title">发布优惠券</div>
+  <div class="app-container page-body-no-tab">
+    <div class="page-header">
+      <div class="header-back-btn" @click="goBack"><i class="el-icon-arrow-left"></i></div>
+      <div class="page-header__title">发布优惠券</div>
+      <div style="width:36px"></div>
     </div>
 
-    <div v-if="!authorized" class="hint">仅 MERCHANT / ADMIN 可发券，请先登录商户账号。</div>
+    <div v-if="!authorized" class="empty-state">
+      <div class="empty-state__title">仅 MERCHANT / ADMIN 可发券</div>
+      <div class="empty-state__desc">请先使用商户账号登录</div>
+    </div>
 
-    <template v-else>
-      <div class="form-item">
-        <label>店铺 ID</label>
-        <el-input v-model="form.shopId" placeholder="如 1"></el-input>
-      </div>
-      <div class="form-item">
-        <label>标题</label>
-        <el-input v-model="form.title" placeholder="优惠券标题"></el-input>
-      </div>
-      <div class="form-item">
-        <label>副标题</label>
-        <el-input v-model="form.subTitle" placeholder="可选"></el-input>
-      </div>
-      <div class="form-item">
-        <label>支付价（分）</label>
-        <el-input v-model.number="form.payValue" placeholder="如 100 表示 1 元"></el-input>
-      </div>
-      <div class="form-item">
-        <label>原价（分）</label>
-        <el-input v-model.number="form.actualValue" placeholder="如 200"></el-input>
-      </div>
-      <div class="form-item">
-        <label>券类型</label>
-        <el-radio-group v-model="form.type">
-          <el-radio :label="0">普通券</el-radio>
-          <el-radio :label="1">秒杀券</el-radio>
-        </el-radio-group>
-      </div>
-      <template v-if="form.type === 1">
+    <div v-else class="form-page">
+      <div class="card card--flat">
         <div class="form-item">
-          <label>库存</label>
-          <el-input v-model.number="form.stock" placeholder="如 100"></el-input>
+          <label>店铺 ID</label>
+          <el-input v-model="form.shopId" placeholder="如 1"></el-input>
         </div>
         <div class="form-item">
-          <label>开始时间</label>
-          <el-input v-model="form.beginTime" placeholder="2026-01-01T00:00:00"></el-input>
+          <label>标题</label>
+          <el-input v-model="form.title" placeholder="优惠券标题"></el-input>
         </div>
         <div class="form-item">
-          <label>结束时间</label>
-          <el-input v-model="form.endTime" placeholder="2026-12-31T23:59:59"></el-input>
+          <label>副标题</label>
+          <el-input v-model="form.subTitle" placeholder="可选"></el-input>
         </div>
-      </template>
-      <el-button type="warning" style="width:100%; margin-top: 10px;" @click="submit">发布</el-button>
-      <div class="hint">接口路径：普通券 POST /voucher，秒杀券 POST /voucher/seckill（经 Nginx 自动加 /api 前缀）</div>
-    </template>
+        <div class="form-item">
+          <label>支付价（分）</label>
+          <el-input v-model.number="form.payValue" placeholder="100 = 1元"></el-input>
+        </div>
+        <div class="form-item">
+          <label>原价（分）</label>
+          <el-input v-model.number="form.actualValue" placeholder="200"></el-input>
+        </div>
+        <div class="form-item">
+          <label>券类型</label>
+          <el-radio-group v-model="form.type">
+            <el-radio :label="0">普通券</el-radio>
+            <el-radio :label="1">秒杀券</el-radio>
+          </el-radio-group>
+        </div>
+        <template v-if="form.type === 1">
+          <div class="form-item">
+            <label>库存</label>
+            <el-input v-model.number="form.stock" placeholder="100"></el-input>
+          </div>
+          <div class="form-item">
+            <label>开始时间</label>
+            <el-input v-model="form.beginTime" placeholder="2026-01-01T00:00:00"></el-input>
+          </div>
+          <div class="form-item">
+            <label>结束时间</label>
+            <el-input v-model="form.endTime" placeholder="2026-12-31T23:59:59"></el-input>
+          </div>
+        </template>
+        <el-button type="warning" style="width:100%;margin-top:8px;border-radius:22px" @click="submit">发布</el-button>
+        <div class="form-hint">秒杀券发布后即可在店铺详情页抢购</div>
+      </div>
+    </div>
   </div>
 </div>
 <script src="./js/vue.js"></script>
@@ -82,7 +87,6 @@
     el: "#app",
     data: {
       authorized: false,
-      role: "",
       form: {
         shopId: util.getUrlParam("shopId") || "1",
         title: "",
@@ -107,8 +111,7 @@
         const fmt = d => d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate())
           + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
         this.form.beginTime = fmt(begin);
-        const end = new Date(now.getTime() + 30 * 24 * 3600 * 1000);
-        this.form.endTime = fmt(end);
+        this.form.endTime = fmt(new Date(now.getTime() + 30 * 24 * 3600 * 1000));
       },
       checkRole() {
         if (!sessionStorage.getItem("token")) {
@@ -118,11 +121,9 @@
         }
         axios.get("/user/me")
           .then(({data}) => {
-            this.role = data.role || "USER";
-            this.authorized = this.role === "MERCHANT" || this.role === "ADMIN";
-            if (!this.authorized) {
-              this.$message.error("当前账号无发券权限（需要 MERCHANT 或 ADMIN）");
-            }
+            const role = data.role || "USER";
+            this.authorized = role === "MERCHANT" || role === "ADMIN";
+            if (!this.authorized) this.$message.error("当前账号无发券权限");
           })
           .catch(err => this.$message.error(err));
       },
@@ -135,15 +136,11 @@
         axios.post(url, this.form)
           .then(({data}) => {
             this.$message.success("发券成功，券 ID：" + data);
-            setTimeout(() => {
-              location.href = "/shop-detail.html?id=" + this.form.shopId;
-            }, 800);
+            setTimeout(() => location.href = "/shop-detail.html?id=" + this.form.shopId, 800);
           })
           .catch(err => this.$message.error(err));
       },
-      goBack() {
-        history.back();
-      }
+      goBack() { history.back(); }
     }
   });
 </script>

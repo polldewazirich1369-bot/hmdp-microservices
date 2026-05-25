@@ -3,12 +3,16 @@ package com.hmdp.service.impl;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.util.BooleanUtil;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.hmdp.bloom.BloomFilterDomain;
+import com.hmdp.bloom.BloomFilterManager;
 import com.hmdp.dto.Result;
 import com.hmdp.entity.VoucherOrder;
+import com.hmdp.enums.NotifyType;
 import com.hmdp.enums.UserRole;
 import com.hmdp.mapper.VoucherOrderMapper;
 import com.hmdp.dto.UserDTO;
 import com.hmdp.utils.UserHolder;
+import com.hmdp.service.INotifyService;
 import com.hmdp.service.ISeckillVoucherService;
 import com.hmdp.service.IVoucherOrderService;
 import com.hmdp.utils.RateLimitHelper;
@@ -75,6 +79,12 @@ public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, Vou
 
     @Resource
     private Counter seckillFailCounter;
+
+    @Resource
+    private INotifyService notifyService;
+
+    @Resource
+    private BloomFilterManager bloomFilterManager;
 
     private static final DefaultRedisScript<Long> SECKILL_SCRIPT;
 
@@ -210,6 +220,10 @@ public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, Vou
 
     @Override
     public Result seckillVoucher(Long voucherId) {
+        if (!bloomFilterManager.mightContain(BloomFilterDomain.VOUCHER, voucherId)) {
+            seckillFailCounter.increment();
+            return Result.fail("优惠券不可用");
+        }
         Long userId = UserHolder.getUser().getId();
         if (!rateLimitHelper.tryAcquire(LIMIT_SECKILL_GLOBAL_KEY, LIMIT_SECKILL_GLOBAL_MAX, LIMIT_SECKILL_GLOBAL_WINDOW_SECONDS)) {
             seckillFailCounter.increment();
@@ -254,6 +268,83 @@ public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, Vou
     }
 
     @Override
+    public Result queryMyOrders() {
+        UserDTO user = UserHolder.getUser();
+        if (user == null) {
+            return Result.fail("未登录");
+        }
+        List<VoucherOrder> orders = query()
+                .eq("user_id", user.getId())
+                .orderByDesc("create_time")
+                .last("LIMIT 50")
+                .list();
+        return Result.ok(orders);
+    }
+
+    @Override
+    public Result payOrder(Long orderId) {
+        UserDTO user = UserHolder.getUser();
+        if (user == null) {
+            return Result.fail("未登录");
+        }
+        VoucherOrder order = getById(orderId);
+        if (order == null || !order.getUserId().equals(user.getId())) {
+            return Result.fail("订单不存在");
+        }
+        if (order.getStatus() == null || order.getStatus() != 1) {
+            return Result.fail("订单状态不可支付");
+        }
+        order.setStatus(2);
+        order.setPayTime(java.time.LocalDateTime.now());
+        order.setPayType(2);
+        updateById(order);
+        return Result.ok();
+    }
+
+    @Override
+    public Result useOrder(Long orderId) {
+        UserDTO user = UserHolder.getUser();
+        if (user == null) {
+            return Result.fail("未登录");
+        }
+        VoucherOrder order = getById(orderId);
+        if (order == null || !order.getUserId().equals(user.getId())) {
+            return Result.fail("订单不存在");
+        }
+        if (order.getStatus() == null || order.getStatus() != 2) {
+            return Result.fail("仅已支付订单可核销");
+        }
+        order.setStatus(3);
+        order.setUseTime(java.time.LocalDateTime.now());
+        updateById(order);
+        return Result.ok();
+    }
+
+    @Override
+    public Result verifyOrder(Long orderId) {
+        UserDTO user = UserHolder.getUser();
+        if (user == null) {
+            return Result.fail("未登录");
+        }
+        boolean isMerchant = UserRole.MERCHANT.name().equals(user.getRole())
+                || UserRole.ADMIN.name().equals(user.getRole());
+        if (!isMerchant) {
+            return Result.fail("无权核销");
+        }
+        VoucherOrder order = getById(orderId);
+        if (order == null) {
+            return Result.fail("订单不存在");
+        }
+        if (order.getStatus() == null || order.getStatus() != 2) {
+            return Result.fail("订单状态不可核销");
+        }
+        order.setStatus(3);
+        order.setUseTime(java.time.LocalDateTime.now());
+        updateById(order);
+        return Result.ok();
+    }
+
+    @Override
     @Transactional
     public void createVoucherOrder(VoucherOrder voucherOrder) {
         // 幂等：订单已存在则跳过
@@ -285,7 +376,15 @@ public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, Vou
         }
 
         // 7.创建订单
+        if (voucherOrder.getStatus() == null) {
+            voucherOrder.setStatus(1);
+        }
+        if (voucherOrder.getCreateTime() == null) {
+            voucherOrder.setCreateTime(java.time.LocalDateTime.now());
+        }
         save(voucherOrder);
+        notifyService.sendNotify(userId, NotifyType.SECKILL,
+                "秒杀订单已生成，订单号 " + voucherOrder.getId(), voucherOrder.getId());
     }
 
    /*

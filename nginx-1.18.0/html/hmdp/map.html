@@ -1,51 +1,55 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
   <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
-  <title>附近地图 - 黑马点评</title>
+  <title>附近好店 - 黑马点评</title>
   <link rel="stylesheet" href="./css/element.css">
-  <link href="./css/shop-list.css" rel="stylesheet">
+  <link href="./css/theme.css" rel="stylesheet">
+  <link href="./css/components.css" rel="stylesheet">
   <link href="./css/main.css" rel="stylesheet">
-  <style>
-    .map-tip { padding: 10px 15px; font-size: 13px; color: #666; background: #fff7f2; }
-    .map-tip i { color: #f63; }
-  </style>
+  <link href="./css/shop-list.css" rel="stylesheet">
 </head>
 <body>
 <div id="app">
-  <div class="header">
-    <div class="header-back-btn" @click="goBack"><i class="el-icon-arrow-left"></i></div>
-    <div class="header-title">附近好店</div>
-    <div class="header-search"><i class="el-icon-refresh" @click="reload"></i></div>
-  </div>
-  <div class="map-tip">
-    <i class="el-icon-map-location"></i>
-    基于 Redis GEO 的附近商铺（默认杭州坐标，可刷新定位）
-  </div>
-  <div class="sort-bar">
-    <div class="sort-item" v-for="t in types.slice(0,4)" :key="t.id" @click="switchType(t)">
-      <span :style="{color: params.typeId === t.id ? '#f63' : ''}">{{t.name}}</span>
+  <div class="app-container page-body">
+    <div class="header">
+      <div class="header-back-btn" @click="goBack"><i class="el-icon-arrow-left"></i></div>
+      <div class="header-title">附近好店</div>
+      <div class="header-action" @click="reload"><i class="el-icon-refresh"></i></div>
     </div>
-  </div>
-  <div class="shop-list">
-    <div class="shop-box" v-for="s in shops" :key="s.id" @click="toDetail(s.id)">
-      <div class="shop-img"><img :src="s.images" alt=""></div>
-      <div class="shop-info">
-        <div class="shop-title shop-item">{{s.name}}</div>
-        <div class="shop-rate shop-item">
-          <el-rate disabled v-model="s.score/10" text-color="#F63" show-score></el-rate>
-        </div>
-        <div class="shop-area shop-item">
-          <span>{{s.area}}</span>
-          <span v-if="s.distance">{{s.distance < 1000 ? s.distance.toFixed(0) + 'm' : (s.distance/1000).toFixed(1) + 'km'}}</span>
-        </div>
-        <div class="shop-address shop-item"><i class="el-icon-map-location"></i> {{s.address}}</div>
+    <div class="info-banner">
+      <i class="el-icon-map-location"></i>
+      基于 Redis GEO 的附近商铺（默认杭州坐标，可刷新定位）
+    </div>
+    <div class="sort-bar">
+      <div class="sort-item" v-for="t in types.slice(0,4)" :key="t.id" @click="switchType(t)">
+        <span :class="{'tag': params.typeId === t.id}" :style="params.typeId === t.id ? {} : {color: 'var(--color-text-secondary)'}">{{t.name}}</span>
       </div>
     </div>
-    <div v-if="shops.length === 0" style="text-align:center;padding:40px;color:#999">附近暂无商铺</div>
+    <div class="shop-list">
+      <div class="shop-box list-item" v-for="s in shops" :key="s.id" @click="toDetail(s.id)" style="border-bottom:none;margin:0;padding:12px 16px">
+        <div class="shop-img list-item__thumb"><img :src="s.images" alt=""></div>
+        <div class="shop-info list-item__body">
+          <div class="shop-title list-item__title">{{s.name}}</div>
+          <div class="shop-rate shop-item">
+            <el-rate disabled v-model="s.score/10" text-color="#F63" show-score></el-rate>
+          </div>
+          <div class="shop-area shop-item list-item__meta">
+            <span>{{s.area}}</span>
+            <span v-if="s.distance">{{s.distance < 1000 ? s.distance.toFixed(0) + 'm' : (s.distance/1000).toFixed(1) + 'km'}}</span>
+          </div>
+          <div class="shop-address shop-item"><i class="el-icon-map-location"></i> {{s.address}}</div>
+        </div>
+      </div>
+      <div v-if="shops.length === 0" class="empty-state">
+        <div class="empty-state__icon"><i class="el-icon-map-location"></i></div>
+        <div class="empty-state__title">附近暂无商铺</div>
+        <div class="empty-state__desc">切换分类或刷新定位试试</div>
+      </div>
+    </div>
+    <foot-bar :active-btn="2"></foot-bar>
   </div>
-  <foot-bar :active-btn="2"></foot-bar>
 </div>
 <script src="./js/vue.js"></script>
 <script src="./js/axios.min.js"></script>

@@ -4,14 +4,22 @@ import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.hmdp.dto.Result;
+import com.hmdp.dto.MerchantShopVO;
+import com.hmdp.dto.UserDTO;
 import com.hmdp.entity.Shop;
+import com.hmdp.entity.Voucher;
+import com.hmdp.entity.VoucherOrder;
+import com.hmdp.enums.UserRole;
 import com.hmdp.mapper.ShopMapper;
 import com.hmdp.service.IShopService;
+import com.hmdp.service.IVoucherOrderService;
+import com.hmdp.service.IVoucherService;
 import com.hmdp.utils.CacheClient;
 import com.hmdp.utils.SystemConstants;
+import com.hmdp.utils.UserHolder;
 import com.hmdp.utils.UvHelper;
-import org.redisson.api.RBloomFilter;
-import org.redisson.api.RedissonClient;
+import com.hmdp.bloom.BloomFilterDomain;
+import com.hmdp.bloom.BloomFilterManager;
 import org.springframework.data.geo.Distance;
 import org.springframework.data.geo.GeoResult;
 import org.springframework.data.geo.GeoResults;
@@ -47,19 +55,25 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IS
     private CacheClient cacheClient;
 
     @Resource
-    private RedissonClient redissonClient;
+    private UvHelper uvHelper;
 
     @Resource
-    private UvHelper uvHelper;
+    private IVoucherService voucherService;
+
+    @Resource
+    private IVoucherOrderService voucherOrderService;
+
+    @Resource
+    private BloomFilterManager bloomFilterManager;
 
     @Override
     public Result queryById(Long id, String visitorKey) {
-        RBloomFilter<Long> bloomFilter = redissonClient.getBloomFilter(SHOP_BLOOM_FILTER);
-        if (bloomFilter.isExists() && !bloomFilter.contains(id)) {
+        if (!bloomFilterManager.mightContain(BloomFilterDomain.SHOP, id)) {
             return Result.fail("店铺不存在！");
         }
         Shop shop = queryShopFromCache(id);
         if (shop == null) {
+            bloomFilterManager.recordFalsePositive(BloomFilterDomain.SHOP);
             return Result.fail("店铺不存在！");
         }
         uvHelper.recordShopUv(id, visitorKey);
@@ -82,7 +96,7 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IS
     public Result saveShop(Shop shop) {
         save(shop);
         syncShopGeo(shop);
-        redissonClient.getBloomFilter(SHOP_BLOOM_FILTER).add(shop.getId());
+        bloomFilterManager.add(BloomFilterDomain.SHOP, shop.getId());
         return Result.ok(shop.getId());
     }
 
@@ -159,5 +173,56 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IS
         }
         // 6.返回
         return Result.ok(shops);
+    }
+
+    @Override
+    public Result queryMyShops() {
+        UserDTO user = UserHolder.getUser();
+        if (user == null) {
+            return Result.fail("请先登录");
+        }
+        List<Shop> shops;
+        if (UserRole.ADMIN.name().equals(user.getRole())) {
+            shops = query().orderByDesc("id").last("LIMIT 50").list();
+        } else {
+            shops = query().eq("owner_id", user.getId()).orderByDesc("id").list();
+        }
+        return Result.ok(shops);
+    }
+
+    @Override
+    public Result queryMerchantDashboard() {
+        UserDTO user = UserHolder.getUser();
+        if (user == null) {
+            return Result.fail("请先登录");
+        }
+        List<Shop> shops;
+        if (UserRole.ADMIN.name().equals(user.getRole())) {
+            shops = query().orderByDesc("id").last("LIMIT 20").list();
+        } else {
+            shops = query().eq("owner_id", user.getId()).orderByDesc("id").list();
+        }
+        List<MerchantShopVO> vos = new ArrayList<>();
+        for (Shop shop : shops) {
+            MerchantShopVO vo = new MerchantShopVO();
+            vo.setId(shop.getId());
+            vo.setName(shop.getName());
+            vo.setArea(shop.getArea());
+            vo.setAddress(shop.getAddress());
+            vo.setVoucherCount(voucherService.query().eq("shop_id", shop.getId()).count());
+            List<Long> voucherIds = voucherService.query().eq("shop_id", shop.getId())
+                    .list().stream().map(Voucher::getId).collect(java.util.stream.Collectors.toList());
+            int used = 0;
+            if (!voucherIds.isEmpty()) {
+                used = voucherOrderService.query()
+                        .in("voucher_id", voucherIds)
+                        .eq("status", 3)
+                        .count();
+            }
+            vo.setUsedCount(used);
+            vo.setUv(uvHelper.countShopUv(shop.getId()));
+            vos.add(vo);
+        }
+        return Result.ok(vos);
     }
 }

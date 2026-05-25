@@ -8,4 +8,9 @@ public class SignStatusVO {
     private int continuousCount;
     /** 今天是否已签到 */
     private boolean signedToday;
+    /** 当前积分 */
+    private Integer credits;
+    /** 本次签到是否触发连续奖励 */
+    private boolean rewardGranted;
+    private String rewardMessage;
 }

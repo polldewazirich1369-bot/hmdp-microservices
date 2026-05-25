@@ -30,7 +30,7 @@ public class UploadController {
     private UploadProperties uploadProperties;
 
     @PostMapping("blog")
-    @RequireRole({UserRole.MERCHANT, UserRole.ADMIN})
+    @RequireRole({UserRole.USER, UserRole.MERCHANT, UserRole.ADMIN})
     public Result uploadImage(@RequestParam("file") MultipartFile image) {
         if (image == null || image.isEmpty()) {
             return Result.fail("文件不能为空");
@@ -56,7 +56,7 @@ public class UploadController {
     }
 
     @GetMapping("/blog/delete")
-    @RequireRole({UserRole.MERCHANT, UserRole.ADMIN})
+    @RequireRole({UserRole.USER, UserRole.MERCHANT, UserRole.ADMIN})
     public Result deleteBlogImg(@RequestParam("name") String filename) {
         if (StrUtil.isBlank(filename) || filename.contains("..")) {
             return Result.fail("非法文件名");

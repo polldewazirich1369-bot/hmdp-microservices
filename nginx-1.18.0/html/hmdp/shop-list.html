@@ -6,16 +6,14 @@
   <title>黑马点评</title>
   <!-- 引入样式 -->
   <link rel="stylesheet" href="./css/element.css">
-
-  <link href="./css/shop-list.css" rel="stylesheet">
+  <link href="./css/theme.css" rel="stylesheet">
+  <link href="./css/components.css" rel="stylesheet">
   <link href="./css/main.css" rel="stylesheet">
-
-  <style type="text/css">
-
-  </style>
+  <link href="./css/shop-list.css" rel="stylesheet">
 </head>
 <body>
 <div id="app">
+  <div class="app-container page-body">
   <div class="header">
     <div class="header-back-btn" @click="goBack"><i class="el-icon-arrow-left"></i></div>
     <div class="header-title">{{typeName}}</div>
@@ -71,6 +69,7 @@
       </div>
     </div>
   </div>
+  </div>
 </div>
 <script src="./js/vue.js"></script>
 <script src="./js/axios.min.js"></script>
@@ -84,6 +83,7 @@
     data: {
       util,
       isReachBottom: false,
+      searchMode: false,
       types: [], // 类型列表
       shops: [], // 商店列表
       typeName: "",
@@ -93,12 +93,21 @@
         sortBy: "",
         x: 120.149993, // 经度
         y: 30.334229 // 纬度
-      }
+      },
+      searchName: "",
+      searchCurrent: 1
     },
     created() {
+      this.searchName = util.getUrlParam("name");
+      if (this.searchName) {
+        this.searchMode = true;
+        this.typeName = "搜索：" + this.searchName;
+        this.queryShopsByName();
+        return;
+      }
       // 获取参数
       this.params.typeId = util.getUrlParam("type");
-      this.typeName = util.getUrlParam("name");
+      this.typeName = util.getUrlParam("name") || "店铺列表";
       // 查询类型
       this.queryTypes();
       // 查询商店
@@ -131,11 +140,35 @@
             this.$message.error(err)
           })
       },
+      queryShopsByName() {
+        axios.get("/shop/of/name", {
+          params: { name: this.searchName, current: this.searchCurrent }
+        })
+          .then(({data}) => {
+            if (!data || data.length === 0) {
+              if (this.searchCurrent === 1) {
+                this.$message.info("未找到相关店铺");
+              }
+              return;
+            }
+            data.forEach(s => s.images = s.images.split(',')[0]);
+            this.shops = this.shops.concat(data);
+          })
+          .catch(err => {
+            console.log(err);
+            this.$message.error(err)
+          })
+      },
       handleCommand(t) {
         location.href = "/shop-list.html?type="+t.id+"&name="+t.name;
       },
       sortAndQuery(sortBy) {
+        if (this.searchMode) {
+          return;
+        }
         this.params.sortBy = sortBy;
+        this.shops = [];
+        this.params.current = 1;
         this.queryShops();
       },
       goBack() {
@@ -150,9 +183,13 @@
         let scrollHeight = e.target.scrollHeight;
         if(scrollTop + offsetHeight + 1 > scrollHeight && !this.isReachBottom){
           this.isReachBottom = true
-          console.log("触底")
-          this.params.current++
-          this.queryShops(this.params.current, 5);
+          if (this.searchMode) {
+            this.searchCurrent++;
+            this.queryShopsByName();
+          } else {
+            this.params.current++
+            this.queryShops();
+          }
         }else{
           this.isReachBottom = false
         }

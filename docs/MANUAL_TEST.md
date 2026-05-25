@@ -409,5 +409,17 @@ mvn test jacoco:report
 4. [ ] 打开笔记详情 → 发评论 → 回复一条
 5. [ ] 运行 `.\scripts\nginx-e2e.ps1` → PASS
 6. [ ] `mvn test "-Dtest=PasswordLoginWebTest,AuthRefreshWebTest"` → BUILD SUCCESS
+7. [ ] 首页搜索「茶」→ shop-list 有结果
+8. [ ] info-edit.html 保存昵称/城市 → 刷新仍保留
+9. [ ] 店铺详情普通券「立即领取」→ my-vouchers.html 可见
+10. [ ] 秒杀后订单轮询 → 模拟支付 → 「去使用」核销
+
+### 新增业务功能（第二阶段）
+
+11. [ ] `blog-edit.html?id=` 编辑笔记；info / blog-detail 删除笔记
+12. [ ] 我的券包：已支付券「去使用」；商户中心输入订单号核销
+13. [ ] info 页粉丝 Tab、收藏 Tab；资料编辑上传头像
+14. [ ] 连续签到 7 天获得积分；首页搜索跳转 search-result（店铺+笔记 Tab）
+15. [ ] 商户中心展示券数/核销数/UV（需执行 `sql/07_shop_owner.sql`）
 
 全部通过即可认为核心链路正常。

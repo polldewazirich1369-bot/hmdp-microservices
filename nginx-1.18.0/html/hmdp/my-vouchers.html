@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
+  <title>我的券包 - 黑马点评</title>
+  <link rel="stylesheet" href="./css/element.css">
+  <link href="./css/theme.css" rel="stylesheet">
+  <link href="./css/components.css" rel="stylesheet">
+  <link href="./css/main.css" rel="stylesheet">
+  <style>
+    .order-list { padding: var(--space-md) var(--space-lg); }
+    .order-item {
+      background: var(--color-bg-card, #fff);
+      border-radius: var(--radius-md, 8px);
+      padding: var(--space-md);
+      margin-bottom: var(--space-md);
+      box-shadow: var(--shadow-sm, 0 1px 4px rgba(0,0,0,.08));
+    }
+    .order-id { font-size: var(--font-size-xs); color: var(--color-text-muted); }
+    .order-status { color: var(--color-primary); font-weight: 600; margin: 6px 0; }
+    .order-time { font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+    .order-actions { margin-top: 8px; display: flex; gap: 8px; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div class="app-container page-body-no-tab">
+    <div class="header">
+      <div class="header-back-btn" @click="goBack"><i class="el-icon-arrow-left"></i></div>
+      <div class="header-title">我的券包</div>
+    </div>
+    <div class="order-list">
+      <div class="order-item" v-for="o in orders" :key="o.id">
+        <div class="order-id">订单号 {{o.id}}</div>
+        <div class="order-status">{{statusText(o.status)}}</div>
+        <div class="order-time">券 ID：{{o.voucherId}} · {{o.createTime || ''}}</div>
+        <div class="order-actions">
+          <el-button v-if="o.status === 1" type="warning" size="mini" @click="payOrder(o.id)">模拟支付</el-button>
+          <el-button v-if="o.status === 2" type="success" size="mini" @click="useOrder(o.id)">去使用</el-button>
+        </div>
+      </div>
+      <div v-if="orders.length === 0" class="empty-state">
+        <div class="empty-state__title">暂无优惠券订单</div>
+        <div class="empty-state__desc">去店铺详情抢购或领取代金券吧</div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="./js/vue.js"></script>
+<script src="./js/axios.min.js"></script>
+<script src="./js/element.js"></script>
+<script src="./js/common.js"></script>
+<script>
+  const app = new Vue({
+    el: "#app",
+    data: { orders: [] },
+    created() { this.loadOrders(); },
+    methods: {
+      loadOrders() {
+        axios.get("/voucher-order/my")
+          .then(({data}) => { this.orders = data || []; })
+          .catch(() => {
+            this.$message.error("请先登录");
+            setTimeout(() => location.href = "/login.html", 800);
+          });
+      },
+      statusText(s) {
+        const map = {1: "待支付", 2: "已支付", 3: "已核销", 4: "已取消", 5: "退款中", 6: "已退款"};
+        return map[s] || "未知";
+      },
+      payOrder(id) {
+        axios.post("/voucher-order/pay/" + id)
+          .then(() => { this.$message.success("支付成功"); this.loadOrders(); })
+          .catch(err => this.$message.error(err));
+      },
+      useOrder(id) {
+        axios.post("/voucher-order/use/" + id)
+          .then(() => { this.$message.success("核销成功"); this.loadOrders(); })
+          .catch(err => this.$message.error(err));
+      },
+      goBack() { history.back(); }
+    }
+  });
+</script>
+</body>
+</html>

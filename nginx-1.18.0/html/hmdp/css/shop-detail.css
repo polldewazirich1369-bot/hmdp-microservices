@@ -1,22 +1,20 @@
 
 .header {
-    background-color: #fff;
-}
-
-.top-bar {
-    height: 60px;
-}
-
-.header {
+    background-color: var(--color-bg);
     width: 100%;
-    line-height: 40px;
+    min-height: var(--header-height);
+    line-height: var(--header-height);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    border-bottom: 2px solid #ff6633;
+    border-bottom: 1px solid var(--color-border);
     position: fixed;
     top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: var(--app-max-width);
     z-index: 500;
+    padding: 0 var(--space-md);
 }
 
 .header-back-btn {
@@ -113,7 +111,7 @@
 
 .shop-divider {
     height: 10px;
-    background-color: #f3f1f1;
+    background-color: var(--color-bg-section);
 }
 
 .shop-open-time {
@@ -147,13 +145,18 @@
 }
 
 .voucher-box {
-    background-color: #fff1f1;
-    border-radius: 5px;
+    background: linear-gradient(135deg, #fff5f0 0%, #fff 100%);
+    border: 1px solid var(--color-primary-border);
+    border-radius: var(--radius-md);
+    margin: var(--space-sm) 0;
+    padding: var(--space-md);
     display: flex;
+    align-items: stretch;
     justify-content: space-between;
-    align-items: center;
-    padding: 5px;
-    margin: 10px 0;
+}
+
+.top-bar {
+    height: var(--header-height);
 }
 
 .voucher-circle {
@@ -211,13 +214,15 @@
 }
 
 .voucher-btn {
-    background-color: #ff6633;
+    background: linear-gradient(135deg, var(--color-primary), var(--color-primary-light));
     color: white;
-    font-size: 14px;
-    line-height: 30px;
-    width: 65px;
+    font-size: var(--font-size-sm);
+    line-height: 32px;
+    width: 72px;
     text-align: center;
-    border-radius: 15px;
+    border-radius: var(--radius-full);
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(255, 102, 51, 0.3);
 }
 .seckill-box{
     display: flex;
@@ -230,7 +235,9 @@
     font-size: 12px;
 }
 .disable-btn{
-    background-color: #adacab;
+    background: var(--color-text-muted);
+    box-shadow: none;
+    cursor: not-allowed;
 }
 .seckill-time{
     color: #F63;

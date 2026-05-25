@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
+  <title>商户中心 - 黑马点评</title>
+  <link rel="stylesheet" href="./css/element.css">
+  <link href="./css/theme.css" rel="stylesheet">
+  <link href="./css/components.css" rel="stylesheet">
+  <link href="./css/main.css" rel="stylesheet">
+  <style>
+    .dash { padding: var(--space-lg); }
+    .dash-card { background:#fff; border-radius:8px; padding:16px; margin-bottom:12px; box-shadow:0 1px 4px rgba(0,0,0,.06); }
+    .dash-stats { display:flex; gap:16px; margin:8px 0; font-size:13px; color:#666; }
+    .dash-actions { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+    .verify-box { padding:16px; background:#fff; margin:0 16px 16px; border-radius:8px; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div class="app-container page-body-no-tab">
+    <div class="header">
+      <div class="header-back-btn" @click="goBack"><i class="el-icon-arrow-left"></i></div>
+      <div class="header-title">商户中心</div>
+    </div>
+    <div class="verify-box">
+      <div style="font-weight:600;margin-bottom:8px">订单核销</div>
+      <el-input v-model="verifyOrderId" placeholder="输入订单号" size="small" style="width:70%"></el-input>
+      <el-button type="warning" size="small" @click="verifyOrder">核销</el-button>
+    </div>
+    <div class="dash">
+      <div class="dash-card" v-for="s in shops" :key="s.id">
+        <div style="font-weight:600;font-size:16px">{{s.name}}</div>
+        <div style="color:#888;font-size:13px;margin-top:4px">{{s.area}} · {{s.address}}</div>
+        <div class="dash-stats">
+          <span>券 {{s.voucherCount || 0}}</span>
+          <span>已核销 {{s.usedCount || 0}}</span>
+          <span>UV {{s.uv || 0}}</span>
+        </div>
+        <div class="dash-actions">
+          <el-button size="mini" type="warning" @click="addVoucher(s.id)">发券</el-button>
+          <el-button size="mini" @click="viewShop(s.id)">店铺详情</el-button>
+        </div>
+      </div>
+      <div v-if="shops.length===0" class="empty-state">
+        <div class="empty-state__title">暂无管理店铺</div>
+        <div class="empty-state__desc">执行 sql/07_shop_owner.sql 绑定商户与店铺</div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="./js/vue.js"></script>
+<script src="./js/axios.min.js"></script>
+<script src="./js/element.js"></script>
+<script src="./js/common.js"></script>
+<script>
+  const app = new Vue({
+    el: "#app",
+    data: { shops: [], verifyOrderId: "" },
+    created() {
+      axios.get("/shop/merchant/dashboard")
+        .then(({data}) => { this.shops = data || []; })
+        .catch(err => {
+          this.$message.error(err || "无权限");
+          setTimeout(() => history.back(), 1000);
+        });
+    },
+    methods: {
+      verifyOrder() {
+        if (!this.verifyOrderId) return;
+        axios.post("/voucher-order/verify", { orderId: Number(this.verifyOrderId) })
+          .then(() => { this.$message.success("核销成功"); this.verifyOrderId = ""; })
+          .catch(err => this.$message.error(err));
+      },
+      addVoucher(shopId) { location.href = "/voucher-add.html?shopId=" + shopId; },
+      viewShop(id) { location.href = "/shop-detail.html?id=" + id; },
+      goBack() { history.back(); }
+    }
+  });
+</script>
+</body>
+</html>

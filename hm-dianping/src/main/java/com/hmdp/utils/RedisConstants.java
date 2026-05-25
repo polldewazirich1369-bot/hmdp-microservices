@@ -28,9 +28,17 @@ public class RedisConstants {
     public static final Long CACHE_HOT_SHOP_LOGICAL_TTL = 30L;
 
     public static final String SHOP_BLOOM_FILTER = "shop:bloom";
+    public static final String BLOG_BLOOM_FILTER = "blog:bloom";
+    public static final String VOUCHER_BLOOM_FILTER = "voucher:bloom";
 
     public static final String SHOP_UV_KEY = "shop:uv:";
     public static final String BLOG_UV_KEY = "blog:uv:";
+
+    public static final String BLOG_COLLECT_KEY = "blog:collect:";
+
+    public static final String NOTIFY_UNREAD_KEY = "notify:unread:";
+
+    public static final String SIGN_REWARD_KEY = "sign:reward:";
 
     public static final String STREAM_ORDERS = "stream.orders";
     public static final String STREAM_ORDERS_DLQ = "stream.orders:dlq";

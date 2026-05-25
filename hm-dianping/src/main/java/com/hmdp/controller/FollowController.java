@@ -35,4 +35,10 @@ public class FollowController {
     public Result followCommons(@PathVariable("id") Long id){
         return followService.followCommons(id);
     }
+
+    @GetMapping("/followers/{id}")
+    public Result queryFollowers(@PathVariable("id") Long userId,
+                                 @RequestParam(value = "current", defaultValue = "1") Integer current) {
+        return followService.queryFollowers(userId, current);
+    }
 }

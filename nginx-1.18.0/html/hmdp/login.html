@@ -1,50 +1,49 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
   <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
-  <title>黑马点评</title>
-  <!-- 引入样式 -->
+  <title>登录 - 黑马点评</title>
   <link rel="stylesheet" href="./css/element.css">
+  <link href="./css/theme.css" rel="stylesheet">
+  <link href="./css/components.css" rel="stylesheet">
   <link href="./css/main.css" rel="stylesheet">
   <link href="./css/login.css" rel="stylesheet">
-
-  <style type="text/css">
-
-  </style>
 </head>
 <body>
 <div id="app">
-  <div class="login-container">
+  <div class="app-container login-container">
     <div class="header">
-      <div class="header-back-btn" @click="goBack" ><i class="el-icon-arrow-left"></i></div>
-      <div class="header-title">手机号码快捷登录&nbsp;&nbsp;&nbsp;</div>
+      <div class="header-back-btn" @click="goBack"><i class="el-icon-arrow-left"></i></div>
+      <div class="header-title">验证码登录</div>
+      <div style="width:36px"></div>
     </div>
     <div class="content">
-      <div class="login-form">
-        <div style="display: flex; justify-content: space-between">
-          <el-input style="width: 60%" placeholder="请输入手机号" v-model="form.phone" >
-          </el-input>
-          <el-button style="width: 38%" @click="sendCode" type="success" :disabled="disabled">{{codeBtnMsg}}</el-button>
+      <div class="login-brand">
+        <div class="login-brand__logo">评</div>
+        <div class="login-brand__name">黑马点评</div>
+        <div class="login-brand__slogan">发现身边好生活</div>
+      </div>
+      <div class="login-card">
+        <div class="login-form">
+          <div style="display:flex;gap:8px;margin-bottom:12px">
+            <el-input style="flex:1" placeholder="请输入手机号" v-model="form.phone"></el-input>
+            <el-button @click="sendCode" type="warning" :disabled="disabled" style="border-radius:22px">{{codeBtnMsg}}</el-button>
+          </div>
+          <el-input placeholder="请输入验证码" v-model="form.code"></el-input>
+          <div class="login-hint">未注册的手机号验证后自动创建账户</div>
+          <el-button @click="login" type="warning" style="width:100%;margin-top:8px">登录</el-button>
+          <div class="login-link"><a href="/login2.html">密码登录 →</a></div>
         </div>
-
-        <div style="height: 5px"></div>
-        <el-input placeholder="请输入验证码" v-model="form.code">
-        </el-input>
-        <div style="text-align: center; color: #8c939d;margin: 5px 0">未注册的手机号码验证后自动创建账户</div>
-        <el-button @click="login" style="width: 100%; background-color:#f63; color: #fff;">登录</el-button>
-        <div style="text-align: right; color:#333333; margin: 5px 0"><a href="/login2.html">密码登录</a></div>
       </div>
       <div class="login-radio">
         <div>
-          <input type="radio" name="readed" v-model="radio" value="1">
+          <input type="radio" name="readed" v-model="radio" value="1" id="readed">
           <label for="readed"></label>
         </div>
         <div>我已阅读并同意
-          <a href="javascript:void(0)">
-          《黑马点评用户服务协议》</a>、
+          <a href="javascript:void(0)">《黑马点评用户服务协议》</a>、
           <a href="javascript:void(0)">《隐私政策》</a>
-          等，接受免除或者限制责任、诉讼管辖约定等粗体标示条款
         </div>
       </div>
     </div>
@@ -52,67 +51,54 @@
 </div>
 <script src="./js/vue.js"></script>
 <script src="./js/axios.min.js"></script>
-<!-- 引入组件库 -->
 <script src="./js/element.js"></script>
 <script src="./js/common.js"></script>
-<script src="./js/footer.js"></script>
 <script>
-
   const app = new Vue({
     el: "#app",
     data: {
       radio: "",
-      disabled: false, // 发送短信按钮
-      codeBtnMsg: "发送验证码", // 发送短信按钮提示
-      form:{
-      }
+      disabled: false,
+      codeBtnMsg: "发送验证码",
+      form: {}
     },
     methods: {
-      login(){
-        if(!this.radio){
+      login() {
+        if (!this.radio) {
           this.$message.error("请先确认阅读用户协议！");
-          return
+          return;
         }
-        if(!this.form.phone || !this.form.code){
+        if (!this.form.phone || !this.form.code) {
           this.$message.error("手机号和验证码不能为空！");
-          return
+          return;
         }
         axios.post("/user/login", this.form)
-        .then(({data}) => {
+          .then(({data}) => {
             util.saveTokens(data);
-            location.href = "/index.html"
-        })
-        .catch(err => this.$message.error(err))
+            location.href = "/index.html";
+          })
+          .catch(err => this.$message.error(err));
       },
-      goBack(){
-        history.back();
-      },
-      sendCode(){
+      goBack() { history.back(); },
+      sendCode() {
         if (!this.form.phone) {
           this.$message.error("手机号不能为空");
           return;
         }
-        // 发送验证码
-        axios.post("/user/code?phone="+this.form.phone)
-          .then(() => {})
-          .catch(err => {
-            console.log(err);
-            this.$message.error(err)
-          });
-        // 禁用按钮
+        axios.post("/user/code?phone=" + this.form.phone)
+          .catch(err => this.$message.error(err));
         this.disabled = true;
-        // 按钮倒计时
         let i = 60;
-        this.codeBtnMsg = (i--) + '秒后可重发'
+        this.codeBtnMsg = (i--) + '秒后可重发';
         let taskId = setInterval(() => this.codeBtnMsg = (i--) + '秒后可重发', 1000);
         setTimeout(() => {
           this.disabled = false;
           clearInterval(taskId);
           this.codeBtnMsg = "发送验证码";
-        }, 59000)
+        }, 59000);
       }
     }
-  })
+  });
 </script>
 </body>
 </html>

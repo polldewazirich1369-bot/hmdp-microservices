@@ -21,4 +21,18 @@ public class MetricsConfig {
                 .description("秒杀失败次数")
                 .register(registry);
     }
+
+    @Bean
+    public Counter loginSuccessCounter(MeterRegistry registry) {
+        return Counter.builder("hmdp.login.success")
+                .description("登录成功次数")
+                .register(registry);
+    }
+
+    @Bean
+    public Counter loginFailCounter(MeterRegistry registry) {
+        return Counter.builder("hmdp.login.fail")
+                .description("登录失败次数")
+                .register(registry);
+    }
 }

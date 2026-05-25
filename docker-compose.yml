@@ -15,6 +15,7 @@ services:
       - hmdp-mysql-data:/var/lib/mysql
       - ./hm-dianping/src/main/resources/db/hmdp.sql:/docker-entrypoint-initdb.d/01_hmdp.sql:ro
       - ./sql/02_add_user_role.sql:/docker-entrypoint-initdb.d/02_add_user_role.sql:ro
+      - ./sql/06_notify.sql:/docker-entrypoint-initdb.d/03_notify.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
       interval: 10s
@@ -34,6 +35,25 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+
+  backend:
+    build: ./hm-dianping
+    container_name: hmdp-backend
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      HMDP_DB_URL: jdbc:mysql://mysql:3306/hmdp?useSSL=false&serverTimezone=Asia/Shanghai
+      HMDP_DB_USER: root
+      HMDP_DB_PASSWORD: root
+      HMDP_REDIS_HOST: redis
+      HMDP_REDIS_PORT: 6379
+      HMDP_REDIS_PASSWORD: 123456
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 
 volumes:
   hmdp-mysql-data:

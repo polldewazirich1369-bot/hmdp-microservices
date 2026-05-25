@@ -33,3 +33,24 @@ knife4j:
   enable: true
   setting:
     language: zh-CN
+
+hmdp:
+  bloom:
+    fail-open: true
+    rebuild-cron: "0 0 3 * * ?"
+    domains:
+      shop:
+        enabled: true
+        redis-key: shop:bloom
+        expected-insertions: 100000
+        false-positive-probability: 0.01
+      blog:
+        enabled: true
+        redis-key: blog:bloom
+        expected-insertions: 500000
+        false-positive-probability: 0.01
+      voucher:
+        enabled: true
+        redis-key: voucher:bloom
+        expected-insertions: 50000
+        false-positive-probability: 0.01

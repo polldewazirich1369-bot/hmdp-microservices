@@ -9,9 +9,12 @@ import com.hmdp.dto.RefreshTokenDTO;
 import com.hmdp.dto.Result;
 import com.hmdp.dto.SignStatusVO;
 import com.hmdp.entity.User;
+import com.hmdp.entity.UserInfo;
 import com.hmdp.mapper.UserMapper;
 import com.hmdp.service.AuthTokenService;
+import com.hmdp.service.IUserInfoService;
 import com.hmdp.service.IUserService;
+import com.hmdp.service.SmsSender;
 import com.hmdp.enums.UserRole;
 import com.hmdp.utils.JwtUtil;
 import com.hmdp.utils.PasswordEncoder;
@@ -57,6 +60,12 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
     @Resource
     private AuthTokenService authTokenService;
 
+    @Resource
+    private SmsSender smsSender;
+
+    @Resource
+    private IUserInfoService userInfoService;
+
     @Override
     public Result sendCode(String phone, HttpSession session, HttpServletRequest request) {
         // 1.校验手机号
@@ -73,8 +82,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         // 4.保存验证码到 redis
         stringRedisTemplate.opsForValue().set(LOGIN_CODE_KEY + phone, code, LOGIN_CODE_TTL, TimeUnit.MINUTES);
 
-        // 5.模拟发送验证码（生产环境对接短信网关，禁止打印明文）
-        log.debug("短信验证码已发送至 {}", phone);
+        // 5.发送验证码（开发 Mock / 生产阿里云）
+        smsSender.sendLoginCode(phone, code);
         return Result.ok();
     }
 
@@ -159,7 +168,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         String key = USER_SIGN_KEY + userId + keySuffix;
         int dayOfMonth = now.getDayOfMonth();
         stringRedisTemplate.opsForValue().setBit(key, dayOfMonth - 1, true);
-        return Result.ok(buildSignStatus(userId, now));
+        SignStatusVO status = buildSignStatus(userId, now);
+        tryGrantSignReward(userId, now, status);
+        return Result.ok(status);
     }
 
     @Override
@@ -176,6 +187,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         boolean signedToday = Boolean.TRUE.equals(
                 stringRedisTemplate.opsForValue().getBit(key, dayOfMonth - 1));
         status.setSignedToday(signedToday);
+        UserInfo info = userInfoService.getById(userId);
+        status.setCredits(info != null && info.getCredits() != null ? info.getCredits() : 0);
         if (!signedToday) {
             status.setContinuousCount(0);
             return status;
@@ -190,6 +203,34 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         }
         status.setContinuousCount(count);
         return status;
+    }
+
+    private void tryGrantSignReward(Long userId, LocalDateTime now, SignStatusVO status) {
+        if (status.getContinuousCount() < 7) {
+            return;
+        }
+        String rewardKey = SIGN_REWARD_KEY + userId + now.format(DateTimeFormatter.ofPattern(":yyyyMM"));
+        Boolean granted = stringRedisTemplate.opsForValue().setIfAbsent(rewardKey, "1");
+        if (!Boolean.TRUE.equals(granted)) {
+            return;
+        }
+        UserInfo info = userInfoService.getById(userId);
+        if (info == null) {
+            info = new UserInfo();
+            info.setUserId(userId);
+            info.setFans(0);
+            info.setFollowee(0);
+            info.setCredits(0);
+            info.setLevel(false);
+            info.setCreateTime(now);
+        }
+        int credits = info.getCredits() == null ? 0 : info.getCredits();
+        info.setCredits(credits + 10);
+        info.setUpdateTime(now);
+        userInfoService.saveOrUpdate(info);
+        status.setCredits(info.getCredits());
+        status.setRewardGranted(true);
+        status.setRewardMessage("连续签到7天，获得10积分！");
     }
 
     @Override

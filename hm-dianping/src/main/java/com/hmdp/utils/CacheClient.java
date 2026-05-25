@@ -180,4 +180,12 @@ public class CacheClient {
     private void unlock(String key) {
         stringRedisTemplate.delete(key);
     }
+
+    public String getString(String key) {
+        return stringRedisTemplate.opsForValue().get(key);
+    }
+
+    public void delete(String key) {
+        stringRedisTemplate.delete(key);
+    }
 }

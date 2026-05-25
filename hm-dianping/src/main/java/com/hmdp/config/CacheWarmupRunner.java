@@ -6,10 +6,9 @@ import com.hmdp.entity.ShopType;
 import com.hmdp.service.ISeckillVoucherService;
 import com.hmdp.service.IShopService;
 import com.hmdp.service.IShopTypeService;
+import com.hmdp.bloom.BloomFilterManager;
 import com.hmdp.utils.CacheClient;
 import lombok.extern.slf4j.Slf4j;
-import org.redisson.api.RBloomFilter;
-import org.redisson.api.RedissonClient;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.data.geo.Point;
@@ -41,14 +40,14 @@ public class CacheWarmupRunner implements ApplicationRunner {
     @Resource
     private StringRedisTemplate stringRedisTemplate;
     @Resource
-    private RedissonClient redissonClient;
+    private BloomFilterManager bloomFilterManager;
 
     @Override
     public void run(ApplicationArguments args) {
         warmupShopTypes();
         warmupHotShops();
         warmupShopGeo();
-        warmupShopBloomFilter();
+        bloomFilterManager.rebuildAll();
         warmupSeckillStock();
         log.info("缓存预热完成");
     }
@@ -81,18 +80,6 @@ public class CacheWarmupRunner implements ApplicationRunner {
             stringRedisTemplate.opsForGeo().add(key, new Point(shop.getX(), shop.getY()), shop.getId().toString());
         }
         log.info("预热店铺 GEO {} 条", shops.size());
-    }
-
-    private void warmupShopBloomFilter() {
-        RBloomFilter<Long> bloomFilter = redissonClient.getBloomFilter(SHOP_BLOOM_FILTER);
-        if (!bloomFilter.isExists()) {
-            bloomFilter.tryInit(10000, 0.01);
-        }
-        List<Shop> shops = shopService.list();
-        for (Shop shop : shops) {
-            bloomFilter.add(shop.getId());
-        }
-        log.info("预热店铺 Bloom Filter {} 条", shops.size());
     }
 
     private void warmupSeckillStock() {
