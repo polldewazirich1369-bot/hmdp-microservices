@@ -10,6 +10,7 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.PreDestroy;
@@ -36,8 +37,11 @@ public class SearchServiceImpl implements ISearchService {
     private final Counter searchFailCounter;
     private final Counter searchDegradedCounter;
     private final ExecutorService searchExecutor;
+    private final boolean parallelEnabled;
 
-    public SearchServiceImpl(MeterRegistry meterRegistry) {
+    public SearchServiceImpl(
+            MeterRegistry meterRegistry,
+            @Value("${hmdp.search.parallel-enabled:true}") boolean parallelEnabled) {
         this.searchLatencyTimer = Timer.builder("hmdp.search.latency")
                 .description("Search aggregation latency")
                 .register(meterRegistry);
@@ -48,39 +52,54 @@ public class SearchServiceImpl implements ISearchService {
                 .description("Search requests with partial downstream failure")
                 .register(meterRegistry);
         this.searchExecutor = Executors.newFixedThreadPool(16, new SearchThreadFactory());
+        this.parallelEnabled = parallelEnabled;
     }
 
     @Override
     public Result search(String keyword) {
         if (StrUtil.isBlank(keyword)) {
-            return Result.fail("请输入搜索关键词");
+            return Result.fail("search keyword is required");
         }
         Timer.Sample sample = Timer.start();
         try {
-            CompletableFuture<Result> shopFuture = CompletableFuture.supplyAsync(
-                    () -> callDownstream("shop", () -> shopFeignClient.searchByName(keyword)), searchExecutor);
-            CompletableFuture<Result> blogFuture = CompletableFuture.supplyAsync(
-                    () -> callDownstream("blog", () -> blogFeignClient.searchByKeyword(keyword)), searchExecutor);
-
-            Result shopResult = shopFuture.join();
-            Result blogResult = blogFuture.join();
-            boolean shopOk = isSuccess(shopResult);
-            boolean blogOk = isSuccess(blogResult);
-            if (!shopOk && !blogOk) {
-                searchFailCounter.increment();
-                return Result.fail("搜索服务繁忙，请稍后再试");
+            if (parallelEnabled) {
+                return searchParallel(keyword);
             }
-            if (!shopOk || !blogOk) {
-                searchDegradedCounter.increment();
-            }
-
-            SearchResultVO vo = new SearchResultVO();
-            vo.setShops(extractList(shopResult));
-            vo.setBlogs(extractList(blogResult));
-            return Result.ok(vo);
+            return searchSerial(keyword);
         } finally {
             sample.stop(searchLatencyTimer);
         }
+    }
+
+    private Result searchParallel(String keyword) {
+        CompletableFuture<Result> shopFuture = CompletableFuture.supplyAsync(
+                () -> callDownstream("shop", () -> shopFeignClient.searchByName(keyword)), searchExecutor);
+        CompletableFuture<Result> blogFuture = CompletableFuture.supplyAsync(
+                () -> callDownstream("blog", () -> blogFeignClient.searchByKeyword(keyword)), searchExecutor);
+        return mergeResults(shopFuture.join(), blogFuture.join());
+    }
+
+    private Result searchSerial(String keyword) {
+        Result shopResult = callDownstream("shop", () -> shopFeignClient.searchByName(keyword));
+        Result blogResult = callDownstream("blog", () -> blogFeignClient.searchByKeyword(keyword));
+        return mergeResults(shopResult, blogResult);
+    }
+
+    private Result mergeResults(Result shopResult, Result blogResult) {
+        boolean shopOk = isSuccess(shopResult);
+        boolean blogOk = isSuccess(blogResult);
+        if (!shopOk && !blogOk) {
+            searchFailCounter.increment();
+            return Result.fail("search service is busy, please retry later");
+        }
+        if (!shopOk || !blogOk) {
+            searchDegradedCounter.increment();
+        }
+
+        SearchResultVO vo = new SearchResultVO();
+        vo.setShops(extractList(shopResult));
+        vo.setBlogs(extractList(blogResult));
+        return Result.ok(vo);
     }
 
     private Result callDownstream(String source, Supplier<Result> supplier) {

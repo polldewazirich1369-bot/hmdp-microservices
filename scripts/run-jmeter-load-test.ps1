@@ -1,6 +1,6 @@
 # Run Apache JMeter load tests in non-GUI mode.
 param(
-    [ValidateSet("mixed", "seckill", "all")]
+    [ValidateSet("mixed", "seckill", "search", "all")]
     [string]$Mode = "mixed",
     [string]$BaseUrl = "http://127.0.0.1:9000",
     [int]$Threads = 100,
@@ -10,6 +10,7 @@ param(
     [long]$VoucherId = 0,
     [int]$VoucherStock = 500,
     [string]$SearchKeyword = "tea",
+    [int]$SearchTargetQps = 240,
     [string[]]$Phones = @("13456789011", "13838411438", "13686869696"),
     [string]$Password = "123456"
 )
@@ -189,6 +190,9 @@ function Write-JMeterSummary {
     $md.Add("- Threads: $Threads")
     $md.Add("- DurationSec: $DurationSec")
     $md.Add("- RampUpSec: $RampUpSec")
+    if ($ModeName -eq "search") {
+        $md.Add("- SearchTargetQps: $SearchTargetQps")
+    }
     $md.Add("- Samples: $($rows.Count)")
     $md.Add("- QPS: $qps")
     $md.Add("- SuccessRate: $successRate%")
@@ -262,11 +266,18 @@ function Invoke-JMeterPlan {
     $jtl = Join-Path $RunDir "$ModeName.jtl"
     $html = Join-Path $RunDir "html-$ModeName"
     $summary = Join-Path $RunDir "$ModeName-summary.md"
+    $effectiveJmx = $JmxFile
     if (Test-Path $html) { Remove-Item $html -Recurse -Force }
+    if ($ModeName -eq "search") {
+        $effectiveJmx = Join-Path $RunDir "$ModeName.effective.jmx"
+        $targetPerMin = [double]($SearchTargetQps * 60)
+        (Get-Content -Path $JmxFile -Raw).Replace("<value>14400.0</value>", "<value>$targetPerMin</value>") |
+            Set-Content -Path $effectiveJmx -Encoding UTF8
+    }
 
     $args = @(
         "-n",
-        "-t", $JmxFile,
+        "-t", $effectiveJmx,
         "-l", $jtl,
         "-e",
         "-o", $html,
@@ -278,6 +289,7 @@ function Invoke-JMeterPlan {
         "-JrampUpSec=$RampUpSec",
         "-JusersFile=$(Convert-ToJMeterPath $UsersFile)",
         "-JsearchKeyword=$SearchKeyword",
+        "-JsearchTargetPerMin=$($SearchTargetQps * 60)",
         "-JvoucherId=$PlanVoucherId",
         "-Jjmeter.save.saveservice.output_format=csv",
         "-Jjmeter.save.saveservice.print_field_names=true",
@@ -295,7 +307,7 @@ function Invoke-JMeterPlan {
 
     Write-Step "run JMeter $ModeName"
     & $JMeterBat @args
-    if ($LASTEXITCODE -ne 0) {
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $jtl)) {
         throw "JMeter $ModeName failed (exit $LASTEXITCODE)"
     }
     Write-JMeterSummary -RunName (Split-Path $RunDir -Leaf) -ModeName $ModeName -JtlFile $jtl -HtmlDir $html -SummaryFile $summary -PlanVoucherId $PlanVoucherId
@@ -316,7 +328,11 @@ $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $runDir = Join-Path $ReportRoot "jmeter-$stamp"
 New-Item -ItemType Directory -Force -Path $runDir | Out-Null
 $usersFile = Join-Path $runDir "users.csv"
-New-UsersCsv -Path $usersFile
+if ($Mode -in @("mixed", "seckill", "all")) {
+    New-UsersCsv -Path $usersFile
+} else {
+    "" | Set-Content -Path $usersFile -Encoding ASCII
+}
 
 $needsVoucher = $Mode -in @("mixed", "seckill", "all")
 if ($needsVoucher -and $VoucherId -le 0) {
@@ -334,6 +350,9 @@ if ($Mode -in @("mixed", "all")) {
 }
 if ($Mode -in @("seckill", "all")) {
     Invoke-JMeterPlan -ModeName "seckill" -JmxFile (Join-Path $jmeterDir "seckill-load-test.jmx") -RunDir $runDir -JMeterBat $jmeterBat -UsersFile $usersFile -PlanVoucherId $VoucherId
+}
+if ($Mode -eq "search") {
+    Invoke-JMeterPlan -ModeName "search" -JmxFile (Join-Path $jmeterDir "search-load-test.jmx") -RunDir $runDir -JMeterBat $jmeterBat -UsersFile $usersFile -PlanVoucherId $VoucherId
 }
 
 Write-Host ""

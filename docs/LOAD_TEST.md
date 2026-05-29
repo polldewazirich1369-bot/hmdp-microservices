@@ -166,3 +166,27 @@ http://127.0.0.1:8085/actuator/prometheus
 - `hmdp_search_degraded_total`
 
 其中 `hmdp_search_latency_seconds` 用于观察搜索服务并行聚合优化后的耗时分布。
+
+## Search-only A/B Benchmark
+
+`-Mode search` is reserved for the search BFF serial-vs-parallel comparison. It only sends:
+
+```text
+GET /search?q={SearchKeyword}
+```
+
+Run the serial baseline by restarting `hmdp-search-service` with:
+
+```properties
+hmdp.search.parallel-enabled=false
+```
+
+Then run the optimized round with:
+
+```properties
+hmdp.search.parallel-enabled=true
+```
+
+Use the same JMeter parameters for both rounds, for example `100` threads, `120` seconds and `20` seconds ramp-up. The script writes `search-summary.md` for each run, and the final comparison report should be saved as `docs/load-test-results/search-ab-YYYYMMDD-HHmmss.md`.
+
+The search route has a Gateway Sentinel rule of `300` QPS, so `-Mode search` uses `-SearchTargetQps 240` by default. This keeps the A/B run under the Gateway limiter and measures the search aggregation implementation instead of `429 Too Many Requests`.
