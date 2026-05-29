@@ -143,7 +143,9 @@ function New-UsersCsv {
     param([string]$Path)
     $lines = New-Object System.Collections.Generic.List[string]
     foreach ($phone in $Phones) {
-        $lines.Add("$phone,$Password")
+        $token = Get-Token $phone
+        $lines.Add("$phone,$Password,$token")
+        Start-Sleep -Milliseconds 200
     }
     $lines | Set-Content -Path $Path -Encoding ASCII
 }

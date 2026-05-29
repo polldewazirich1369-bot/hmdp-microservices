@@ -56,7 +56,7 @@ docs/load-test-results/jmeter-YYYYMMDD-HHmmss/
 
 - `mixed-summary.md` 或 `seckill-summary.md`：仓库内保留的摘要报告。
 - `mixed.jtl`、`seckill.jtl`：JMeter 原始采样结果，本地生成但不提交。
-- `html/`：JMeter HTML Dashboard，本地生成但不提交。
+- `html-mixed/`、`html-seckill/`：JMeter HTML Dashboard，本地生成但不提交。
 - 摘要报告会包含响应消息分布；涉及秒杀券时，还会追加数据库订单数和剩余库存校验。
 
 ## 2. 混合全链路压测
@@ -69,7 +69,7 @@ docs/load-test-results/jmeter-YYYYMMDD-HHmmss/
 - 我的订单、收藏博客
 - 秒杀下单
 
-JMeter 线程启动时会先登录测试用户，从响应 JSON 中提取 `accessToken`，后续认证接口统一使用 `authorization` 请求头。
+脚本会在压测前少量预登录测试用户，并把 `accessToken` 写入本地 `users.csv`；JMeter 线程直接复用 token，避免正式压测时大量线程同时登录触发登录限流，污染业务接口指标。
 
 示例：
 
