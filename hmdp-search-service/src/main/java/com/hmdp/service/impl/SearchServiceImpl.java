@@ -12,10 +12,15 @@ import io.micrometer.core.instrument.Timer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import javax.annotation.PreDestroy;
 import javax.annotation.Resource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
 @Slf4j
@@ -30,6 +35,7 @@ public class SearchServiceImpl implements ISearchService {
     private final Timer searchLatencyTimer;
     private final Counter searchFailCounter;
     private final Counter searchDegradedCounter;
+    private final ExecutorService searchExecutor;
 
     public SearchServiceImpl(MeterRegistry meterRegistry) {
         this.searchLatencyTimer = Timer.builder("hmdp.search.latency")
@@ -41,6 +47,7 @@ public class SearchServiceImpl implements ISearchService {
         this.searchDegradedCounter = Counter.builder("hmdp.search.degraded")
                 .description("Search requests with partial downstream failure")
                 .register(meterRegistry);
+        this.searchExecutor = Executors.newFixedThreadPool(16, new SearchThreadFactory());
     }
 
     @Override
@@ -51,9 +58,9 @@ public class SearchServiceImpl implements ISearchService {
         Timer.Sample sample = Timer.start();
         try {
             CompletableFuture<Result> shopFuture = CompletableFuture.supplyAsync(
-                    () -> callDownstream("shop", () -> shopFeignClient.searchByName(keyword)));
+                    () -> callDownstream("shop", () -> shopFeignClient.searchByName(keyword)), searchExecutor);
             CompletableFuture<Result> blogFuture = CompletableFuture.supplyAsync(
-                    () -> callDownstream("blog", () -> blogFeignClient.searchByKeyword(keyword)));
+                    () -> callDownstream("blog", () -> blogFeignClient.searchByKeyword(keyword)), searchExecutor);
 
             Result shopResult = shopFuture.join();
             Result blogResult = blogFuture.join();
@@ -102,5 +109,23 @@ public class SearchServiceImpl implements ISearchService {
             return (List<?>) result.getData();
         }
         return new ArrayList<>();
+    }
+
+    @PreDestroy
+    public void shutdown() {
+        searchExecutor.shutdown();
+    }
+
+    private static class SearchThreadFactory implements ThreadFactory {
+        private final AtomicInteger counter = new AtomicInteger();
+        private final ClassLoader classLoader = SearchServiceImpl.class.getClassLoader();
+
+        @Override
+        public Thread newThread(Runnable runnable) {
+            Thread thread = new Thread(runnable, "search-agg-" + counter.incrementAndGet());
+            thread.setDaemon(true);
+            thread.setContextClassLoader(classLoader);
+            return thread;
+        }
     }
 }

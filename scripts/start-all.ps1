@@ -10,6 +10,9 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+if (Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) {
+    $PSNativeCommandUseErrorActionPreference = $false
+}
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Root = Split-Path -Parent $ScriptDir
 Set-Location $Root
@@ -125,7 +128,8 @@ if (-not $SkipDocker) {
     Write-Step "Docker infrastructure"
     docker info *> $null
     if ($LASTEXITCODE -ne 0) { throw "Docker Desktop is not running" }
-    docker compose -f docker-compose.micro.yml up -d 2>&1 | Write-Output
+    & docker compose -f docker-compose.micro.yml up -d
+    if ($LASTEXITCODE -ne 0) { throw "docker compose up failed (exit $LASTEXITCODE)" }
     foreach ($p in @(8848, 3307, 16379, 9876)) {
         Wait-Port $p "infra" $InfraWaitSec
     }

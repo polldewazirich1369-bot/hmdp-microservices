@@ -32,29 +32,38 @@ function Invoke-JsonApi {
         [object]$Body = $null,
         [int]$TimeoutSec = 10
     )
-    $headers = @{}
-    if ($Token) { $headers["authorization"] = $Token }
     $uri = "$BaseUrl$Path"
-    $args = @{
-        Method = $Method
-        Uri = $uri
-        Headers = $headers
-        UseBasicParsing = $true
-        TimeoutSec = $TimeoutSec
+    $curlArgs = @("-s", "-S", "--max-time", "$TimeoutSec", "-X", $Method.ToUpperInvariant(), $uri)
+    if ($Token) {
+        $curlArgs += @("-H", "authorization: $Token")
     }
-    if ($null -ne $Body) {
-        $args["ContentType"] = "application/json"
-        $args["Body"] = ($Body | ConvertTo-Json -Depth 8 -Compress)
+    $bodyFile = $null
+    $outFile = $null
+    try {
+        if ($null -ne $Body) {
+            $bodyFile = [System.IO.Path]::GetTempFileName()
+            [System.IO.File]::WriteAllText($bodyFile, ($Body | ConvertTo-Json -Depth 8 -Compress), [System.Text.UTF8Encoding]::new($false))
+            $curlArgs += @("-H", "Content-Type: application/json; charset=utf-8", "--data-binary", "@$bodyFile")
+        }
+        $outFile = [System.IO.Path]::GetTempFileName()
+        $curlArgs += @("-o", $outFile, "-w", "%{http_code}")
+        $code = & curl.exe @curlArgs 2>$null
+        if ($LASTEXITCODE -ne 0 -or [int]$code -ge 400) {
+            throw "curl $Method $Path failed (HTTP $code, exit $LASTEXITCODE)"
+        }
+        $raw = [System.IO.File]::ReadAllText($outFile, [System.Text.UTF8Encoding]::new($false))
+        if ([string]::IsNullOrWhiteSpace($raw)) { return $null }
+        return $raw | ConvertFrom-Json
+    } finally {
+        if ($bodyFile -and (Test-Path $bodyFile)) { Remove-Item $bodyFile -Force -ErrorAction SilentlyContinue }
+        if ($outFile -and (Test-Path $outFile)) { Remove-Item $outFile -Force -ErrorAction SilentlyContinue }
     }
-    $response = Invoke-WebRequest @args
-    if ([string]::IsNullOrWhiteSpace($response.Content)) { return $null }
-    return $response.Content | ConvertFrom-Json
 }
 
 function Get-TokenByPassword {
     param([string]$Phone)
     try {
-        $login = Invoke-JsonApi -Method "POST" -Path "/user/login" -Body @{ phone = $Phone; password = $Password }
+        $login = Invoke-JsonApi -Method "POST" -Path "/user/login" -Body @{ phone = $Phone; password = $Password } -TimeoutSec 30
         if ($login -and $login.success -and $login.data.accessToken) {
             return $login.data.accessToken
         }
@@ -171,9 +180,16 @@ foreach ($scenario in $scenarios) {
 }
 $weightedArray = @($weighted.ToArray())
 $tokenArray = @($tokens.ToArray())
+$weightedJson = $weightedArray | ConvertTo-Json -Depth 6 -Compress
+$tokenJson = $tokenArray | ConvertTo-Json -Compress
 
 $runner = {
-    param($BaseUrl, $WeightedScenarios, $Tokens, $Count, $WorkerId)
+    param($BaseUrl, $WeightedScenariosJson, $TokensJson, $Count, $WorkerId)
+    $WeightedScenarios = ConvertFrom-Json -InputObject $WeightedScenariosJson
+    $Tokens = @()
+    if (-not [string]::IsNullOrWhiteSpace($TokensJson) -and $TokensJson -ne "null") {
+        $Tokens = ConvertFrom-Json -InputObject $TokensJson
+    }
     $results = New-Object System.Collections.Generic.List[object]
     $random = New-Object System.Random (17 + $WorkerId)
 
@@ -183,41 +199,43 @@ $runner = {
         if ($scenario.Auth -and $Tokens.Count -gt 0) {
             $token = $Tokens[$random.Next(0, $Tokens.Count)]
         }
-        $headers = @{}
-        if ($token) { $headers["authorization"] = $token }
         $uri = "$BaseUrl$($scenario.Path)"
         $status = 0
         $bizSuccess = $false
         $message = ""
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        $bodyFile = $null
+        $outFile = $null
         try {
-            $args = @{
-                Method = $scenario.Method
-                Uri = $uri
-                Headers = $headers
-                UseBasicParsing = $true
-                TimeoutSec = 15
+            $args = @("-s", "-S", "--max-time", "15", "-X", $scenario.Method.ToUpperInvariant(), $uri)
+            if ($token) {
+                $args += @("-H", "authorization: $token")
             }
             if ($scenario.Body) {
-                $args["ContentType"] = "application/json"
-                $args["Body"] = ($scenario.Body | ConvertTo-Json -Depth 8 -Compress)
+                $bodyFile = [System.IO.Path]::GetTempFileName()
+                [System.IO.File]::WriteAllText($bodyFile, ($scenario.Body | ConvertTo-Json -Depth 8 -Compress), [System.Text.UTF8Encoding]::new($false))
+                $args += @("-H", "Content-Type: application/json; charset=utf-8", "--data-binary", "@$bodyFile")
             }
-            $response = Invoke-WebRequest @args
-            $status = [int]$response.StatusCode
-            if (-not [string]::IsNullOrWhiteSpace($response.Content)) {
-                $json = $response.Content | ConvertFrom-Json
+            $outFile = [System.IO.Path]::GetTempFileName()
+            $args += @("-o", $outFile, "-w", "%{http_code}")
+            $code = & curl.exe @args 2>$null
+            if ($LASTEXITCODE -eq 0 -and $code -match "^\d+$") {
+                $status = [int]$code
+            }
+            $raw = if (Test-Path $outFile) { [System.IO.File]::ReadAllText($outFile, [System.Text.UTF8Encoding]::new($false)) } else { "" }
+            if (-not [string]::IsNullOrWhiteSpace($raw)) {
+                $json = $raw | ConvertFrom-Json
                 $bizSuccess = [bool]$json.success
                 $message = [string]$json.errorMsg
             } else {
                 $bizSuccess = ($status -ge 200 -and $status -lt 400)
             }
         } catch {
-            if ($_.Exception.Response) {
-                $status = [int]$_.Exception.Response.StatusCode
-            }
             $message = $_.Exception.Message
         } finally {
             $sw.Stop()
+            if ($bodyFile -and (Test-Path $bodyFile)) { Remove-Item $bodyFile -Force -ErrorAction SilentlyContinue }
+            if ($outFile -and (Test-Path $outFile)) { Remove-Item $outFile -Force -ErrorAction SilentlyContinue }
         }
 
         $category = "business_fail"
@@ -254,7 +272,7 @@ function Invoke-Load {
         $count = $perWorker
         if ($i -lt $remainder) { $count++ }
         if ($count -le 0) { continue }
-        $jobs += Start-Job -ScriptBlock $runner -ArgumentList $BaseUrl, (,$weightedArray), (,$tokenArray), $count, $i
+        $jobs += Start-Job -ScriptBlock $runner -ArgumentList $BaseUrl, $weightedJson, $tokenJson, $count, $i
     }
     $jobs | Wait-Job | Out-Null
     $results = @($jobs | Receive-Job)
