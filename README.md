@@ -19,6 +19,31 @@
 
 详见 [docs/MICROSERVICES.md](docs/MICROSERVICES.md)。
 
+**推荐：一键启动**
+
+```powershell
+cd hmdp
+powershell -ExecutionPolicy Bypass -File scripts/start-all.ps1
+```
+
+常用参数：
+
+```powershell
+# 中间件已运行，跳过 Docker 与编译
+powershell -ExecutionPolicy Bypass -File scripts/start-all.ps1 -SkipDocker -SkipBuild
+
+# 重启 Java + Nginx，保留 Docker 数据
+powershell -ExecutionPolicy Bypass -File scripts/start-all.ps1 -Restart
+```
+
+停止全套环境：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/stop-micro-services.ps1
+```
+
+**分步启动（排障用）**
+
 ```bash
 cd hmdp
 
@@ -45,12 +70,6 @@ cd nginx-1.18.0 && nginx.exe
 | Redis ×3 | 16379–16381 |
 
 访问：`http://localhost:8080`（前端） / `http://localhost:9000/shop-type/list`（API）
-
-停止全套环境：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts/stop-micro-services.ps1
-```
 
 ## 全面自动化测试
 
@@ -120,6 +139,7 @@ cd hm-dianping && mvn spring-boot:run
 - [docs/MICROSERVICES_VS_MONOLITH.md](docs/MICROSERVICES_VS_MONOLITH.md) — 单体对照
 - [docs/MICROSERVICES_INTERVIEW_QA.md](docs/MICROSERVICES_INTERVIEW_QA.md) — 面试题集
 - [docs/MICROSERVICES_MODULE_CHECKLIST.md](docs/MICROSERVICES_MODULE_CHECKLIST.md) — 源码勾选清单
+- [docs/RESUME_PROJECT.md](docs/RESUME_PROJECT.md) — **简历项目介绍**（精简/标准版）
 
 ### 专题 & 测试
 

@@ -36,9 +36,35 @@ function Wait-Nacos([int]$maxSec = 90) {
     throw "Nacos 8848 not ready within ${maxSec}s"
 }
 
+function Test-ServletHealthReady([int]$port, [int]$timeoutSec = 5) {
+    $outFile = $null
+    try {
+        $outFile = [System.IO.Path]::GetTempFileName()
+        $code = curl.exe -s -S --max-time $timeoutSec -o $outFile -w "%{http_code}" "http://127.0.0.1:$port/actuator/health" 2>$null
+        if ($LASTEXITCODE -ne 0 -or $code -ne "200") { return $null }
+        $raw = [System.IO.File]::ReadAllText($outFile, [System.Text.UTF8Encoding]::new($false))
+        return ($raw | ConvertFrom-Json)
+    } catch {
+        return $null
+    } finally {
+        if ($outFile -and (Test-Path $outFile)) {
+            Remove-Item $outFile -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+function Test-HealthReady($health) {
+    if ($null -eq $health) { return $false, $false }
+    if ($health.status -eq "UP") { return $true, $false }
+    $pingUp = $health.components.ping.status -eq "UP"
+    $db = $health.components.db
+    $dbOk = ($null -eq $db) -or ($db.status -eq "UP")
+    if ($pingUp -and $dbOk) { return $true, $true }
+    return $false, $false
+}
+
 function Wait-Health([int]$port, [string]$label, [int]$maxSec) {
     $deadline = (Get-Date).AddSeconds($maxSec)
-    $uri = "http://127.0.0.1:$port/actuator/health"
     while ((Get-Date) -lt $deadline) {
         if (Test-PortOpen $port 1) {
             try {
@@ -48,9 +74,14 @@ function Wait-Health([int]$port, [string]$label, [int]$maxSec) {
                         return
                     }
                 } else {
-                    $r = Invoke-RestMethod -Uri $uri -TimeoutSec 5
-                    if ($r.status -eq "UP") {
-                        Write-Host "  OK $label health UP (port $port)" -ForegroundColor Green
+                    $health = Test-ServletHealthReady $port 5
+                    $ready, $relaxed = Test-HealthReady $health
+                    if ($ready) {
+                        if ($relaxed) {
+                            Write-Host "  OK $label ready (port $port, bloom not warmed - actuator DOWN)" -ForegroundColor Yellow
+                        } else {
+                            Write-Host "  OK $label health UP (port $port)" -ForegroundColor Green
+                        }
                         return
                     }
                 }

@@ -95,6 +95,7 @@ powershell -ExecutionPolicy Bypass -File scripts/stop-micro-services.ps1
 | [MICROSERVICES_VS_MONOLITH.md](./MICROSERVICES_VS_MONOLITH.md) | 单体 vs 微服务对照 | 面试前 1 天 |
 | [MICROSERVICES_INTERVIEW_QA.md](./MICROSERVICES_INTERVIEW_QA.md) | 面试题集（30+） | 面试前反复口述 |
 | [MICROSERVICES_MODULE_CHECKLIST.md](./MICROSERVICES_MODULE_CHECKLIST.md) | 按模块勾选源码 | 全程配合 |
+| [RESUME_PROJECT.md](./RESUME_PROJECT.md) | **简历项目介绍**（精简/标准版） | 写简历时 |
 | [BLOOM_FILTER_GUIDE.md](./BLOOM_FILTER_GUIDE.md) | 布隆过滤器 | 阶段 2 |
 | [DISTRIBUTED_LOCK_GUIDE.md](./DISTRIBUTED_LOCK_GUIDE.md) | 八种锁 + RedLock | 阶段 2 |
 | [MANUAL_TEST.md](./MANUAL_TEST.md) | 手动验收（API 基址已标注微服务） | 每阶段结束 |
