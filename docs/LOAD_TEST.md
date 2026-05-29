@@ -1,134 +1,163 @@
 # 性能压测指南
 
-本项目提供两类压测：
+本项目正式性能压测使用 **Apache JMeter 非 GUI 模式**。原 `scripts/mixed-load-test.ps1` 保留为轻量链路验证脚本，不再作为系统真实性能上限依据，因为它会为每个请求启动 `curl.exe` 子进程，客户端开销很高。
 
-- **混合全链路压测**：覆盖店铺、笔记、搜索、订单、秒杀等典型流量，用于生成可复现的 QPS、P95/P99、成功率和失败分类报告。
-- **秒杀专项压测**：聚焦 `POST /voucher-order/seckill/{id}`，用于验证限流、一人一单、库存不足和异步落库。
-
-压测前先启动微服务全套环境：
+压测前先启动完整微服务环境：
 
 ```powershell
 cd J:\CBLFreeProject\hmdp
 powershell -ExecutionPolicy Bypass -File scripts\start-all.ps1
 ```
 
-## 1. 混合全链路压测
+## 1. JMeter 正式压测
 
-推荐先跑这一项，它更接近真实访问流量。
+统一入口：
 
 ```powershell
-cd J:\CBLFreeProject\hmdp
-powershell -ExecutionPolicy Bypass -File scripts\mixed-load-test.ps1 `
+powershell -ExecutionPolicy Bypass -File scripts\run-jmeter-load-test.ps1 `
+  -Mode mixed `
   -BaseUrl http://127.0.0.1:9000 `
-  -Threads 50 `
-  -Requests 1000 `
-  -WarmupRequests 100
+  -Threads 100 `
+  -DurationSec 120 `
+  -RampUpSec 20
 ```
+
+脚本不会联网下载 JMeter。推荐下载 Apache JMeter 5.6.3，并使用 `-JMeterHome` 指向解压目录：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\run-jmeter-load-test.ps1 `
+  -Mode mixed `
+  -JMeterHome D:\apache-jmeter-5.6.3
+```
+
+如果项目根目录存在 `apache-jmeter-5.6.3.zip`，脚本也会自动解压到 `.tools/jmeter/` 并复用本地解压结果。
 
 常用参数：
 
 | 参数 | 说明 | 默认 |
 |---|---|---|
+| `-Mode` | `mixed`、`seckill` 或 `all` | `mixed` |
 | `-BaseUrl` | 压测入口，推荐 Gateway | `http://127.0.0.1:9000` |
-| `-Threads` | 并发 worker 数 | `50` |
-| `-Requests` | 正式压测请求数 | `1000` |
-| `-WarmupRequests` | 预热请求数 | `100` |
-| `-ShopId` | 指定店铺 ID；不传则自动从店铺列表取第一个 | `0` |
-| `-BlogId` | 指定笔记 ID；不传则自动从热门笔记取第一个 | `0` |
-| `-VoucherId` | 指定秒杀券 ID；不传则尝试从店铺券列表取第一个 | `0` |
-| `-SearchKeyword` | 搜索关键词 | `咖啡` |
-| `-SkipWarmup` | 跳过预热阶段 | `false` |
+| `-Threads` | JMeter 并发线程数 | `100` |
+| `-DurationSec` | 持续压测时长 | `120` |
+| `-RampUpSec` | 线程启动爬坡时间 | `20` |
+| `-VoucherId` | 指定秒杀券 ID；不传则自动创建 | `0` |
+| `-VoucherStock` | 自动创建秒杀券库存 | `500` |
+| `-SearchKeyword` | 搜索关键词 | `tea` |
+| `-JMeterHome` | 使用本机已有 JMeter | 空 |
 
-脚本会输出：
-
-- 总 QPS
-- 总成功率
-- 平均耗时、P50、P95、P99
-- 分接口样本数、成功率、P95/P99
-- 失败分类：`limited`、`duplicate`、`stock`、`auth`、`http_error`、`server_error`、`business_fail`
-
-报告自动保存到：
+报告输出目录：
 
 ```text
-docs/load-test-results/mixed-YYYYMMDD-HHmmss.json
-docs/load-test-results/mixed-YYYYMMDD-HHmmss.md
+docs/load-test-results/jmeter-YYYYMMDD-HHmmss/
 ```
 
-## 2. 秒杀专项压测
+其中：
 
-秒杀专项脚本保留，用于单独验证高并发下单入口。
+- `mixed-summary.md` 或 `seckill-summary.md`：仓库内保留的摘要报告。
+- `mixed.jtl`、`seckill.jtl`：JMeter 原始采样结果，本地生成但不提交。
+- `html/`：JMeter HTML Dashboard，本地生成但不提交。
+- 摘要报告会包含响应消息分布；涉及秒杀券时，还会追加数据库订单数和剩余库存校验。
+
+## 2. 混合全链路压测
+
+`mixed` 模式覆盖典型用户访问路径：
+
+- 店铺详情、店铺列表
+- 热门博客、博客详情
+- 搜索聚合接口
+- 我的订单、收藏博客
+- 秒杀下单
+
+JMeter 线程启动时会先登录测试用户，从响应 JSON 中提取 `accessToken`，后续认证接口统一使用 `authorization` 请求头。
+
+示例：
 
 ```powershell
-cd J:\CBLFreeProject\hmdp
-powershell -ExecutionPolicy Bypass -File scripts\seckill-load-test.ps1 -Threads 50 -Requests 200
+powershell -ExecutionPolicy Bypass -File scripts\run-jmeter-load-test.ps1 `
+  -Mode mixed `
+  -Threads 100 `
+  -DurationSec 120 `
+  -RampUpSec 20 `
+  -SearchKeyword tea
 ```
 
-可选参数：
+重点观察：
 
-| 参数 | 说明 | 默认 |
-|---|---|---|
-| `-VoucherId` | 秒杀券 ID | 自动取最新 |
-| `-Threads` | 并发协程数 | `50` |
-| `-Requests` | 总请求数 | `200` |
+| 指标 | 说明 |
+|---|---|
+| Throughput / QPS | 混合流量整体吞吐 |
+| Error % | HTTP 失败 + 业务 `success=false` |
+| P95 / P99 | 用户侧长尾延迟 |
+| `search` P95/P99 | 搜索并行聚合优化重点指标 |
+| `seckill` Error % | 限流、重复下单、库存不足等业务失败占比 |
 
-结果写入：
+## 3. 秒杀专项压测
+
+`seckill` 模式只压测：
 
 ```text
-docs/load-test-results/seckill-*.txt
+POST /voucher-order/seckill/{voucherId}
 ```
 
-## 3. 基线、优化、复测流程
+示例：
 
-每次做性能优化时按同一组参数执行：
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\run-jmeter-load-test.ps1 `
+  -Mode seckill `
+  -Threads 200 `
+  -DurationSec 60 `
+  -RampUpSec 10 `
+  -VoucherStock 500
+```
+
+如果不传 `-VoucherId`，脚本会先用商户账号创建新的秒杀券，并初始化 Redis 中的秒杀库存键，避免复用旧券导致数据污染。
+
+压测后建议抽查订单数：
+
+```sql
+SELECT COUNT(*) FROM hmdp_voucher.tb_voucher_order WHERE voucher_id = ?;
+```
+
+订单数不应超过秒杀券库存；重复下单、一人一单、限流、库存不足会在 JMeter 中被标记为失败样本。
+
+## 4. 基线与复测流程
+
+每次做性能优化时，使用同一组 JMeter 参数：
 
 ```powershell
 # 1. 基线
-powershell -ExecutionPolicy Bypass -File scripts\mixed-load-test.ps1 -Threads 50 -Requests 1000
+powershell -ExecutionPolicy Bypass -File scripts\run-jmeter-load-test.ps1 `
+  -Mode mixed -Threads 100 -DurationSec 120 -RampUpSec 20
 
 # 2. 修改代码并重启服务
 powershell -ExecutionPolicy Bypass -File scripts\start-all.ps1 -SkipDocker -SkipBuild -Restart
 
 # 3. 复测
-powershell -ExecutionPolicy Bypass -File scripts\mixed-load-test.ps1 -Threads 50 -Requests 1000
+powershell -ExecutionPolicy Bypass -File scripts\run-jmeter-load-test.ps1 `
+  -Mode mixed -Threads 100 -DurationSec 120 -RampUpSec 20
 ```
 
-记录对比时至少保留：
+报告中至少保留：
 
-| 指标 | 说明 |
-|---|---|
-| 总 QPS | 混合流量整体吞吐 |
-| 总成功率 | HTTP 成功且业务 `success=true` 的比例 |
-| 总 P95/P99 | 用户侧长尾延迟 |
-| `search` P95/P99 | 搜索聚合优化前后重点观察 |
-| `seckill` 失败分类 | 区分限流、重复下单、库存不足 |
+- 测试参数：线程数、持续时间、爬坡时间、入口地址。
+- 总 QPS、成功率、P95/P99。
+- 搜索场景 P95/P99。
+- 秒杀场景错误率与失败原因。
+- Prometheus 指标截图或关键值。
 
-不要在 README 或简历里写未经本机报告证明的固定 QPS 数字。推荐引用报告文件和测试参数。
-
-## 4. 数据一致性抽查
-
-压测后抽查秒杀订单：
-
-```sql
-SELECT COUNT(*) FROM tb_voucher_order WHERE voucher_id = ?;
-```
-
-并确认：
-
-- 订单数不超过秒杀券库存。
-- 重复下单被归类为 `duplicate` 或业务失败。
-- 限流触发时被归类为 `limited`。
-- `GET /voucher-order/{orderId}` 能查到异步落库后的订单。
+不要在 README 或简历中写未经 JMeter 报告证明的固定 QPS 数字。推荐引用报告文件、测试参数和本机环境。
 
 ## 5. Prometheus 指标
 
-压测期间可查看各服务指标：
+压测期间可查看：
 
 ```text
 http://127.0.0.1:8083/actuator/prometheus
 http://127.0.0.1:8085/actuator/prometheus
 ```
 
-重点搜索：
+重点指标：
 
 - `hmdp_seckill_success_total`
 - `hmdp_seckill_fail_total`
@@ -136,4 +165,4 @@ http://127.0.0.1:8085/actuator/prometheus
 - `hmdp_search_fail_total`
 - `hmdp_search_degraded_total`
 
-其中 `hmdp_search_latency_seconds` 用于观察 `search-service` 并行聚合优化后的耗时分布。
+其中 `hmdp_search_latency_seconds` 用于观察搜索服务并行聚合优化后的耗时分布。
