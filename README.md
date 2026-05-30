@@ -1,28 +1,59 @@
-# hmdp — 黑马点评（魔改版）
+# Life Platform
 
-本地生活探店平台，基于原版教学项目演进为 **Spring Cloud 微服务架构**，适合作为简历项目。
+Life Platform 是一个本地生活服务平台，覆盖店铺浏览、UGC 笔记、优惠券秒杀、社交互动、商户发券与订单核销等场景。项目采用 Spring Cloud 微服务架构，围绕用户、店铺、券订单、社交、搜索等业务域拆分服务，并通过 Gateway、Nacos、OpenFeign、Redis、RocketMQ、Sentinel 等组件支撑统一入口、跨服务协作、高频读缓存和秒杀削峰。
 
 ## 技术栈
 
 | 类别 | 技术 |
-|------|------|
-| 微服务 | Nacos、Spring Cloud Gateway、OpenFeign、Sentinel |
-| 后端 | Spring Boot 2.3、MyBatis-Plus、JWT |
-| 缓存/中间件 | Redis、Redisson（RedLock）、RocketMQ |
-| 数据库 | MySQL 8.0（分库） |
-| 文档/监控 | Knife4j、Actuator、Prometheus |
-| 前端 | Vue + Element + Nginx |
+|---|---|
+| 后端 | Java 17, Spring Boot 2.3, MyBatis-Plus, JWT |
+| 微服务 | Spring Cloud Gateway, Nacos, OpenFeign, Sentinel |
+| 中间件 | Redis, Redisson, RocketMQ |
+| 数据库 | MySQL 8.0, 按业务域分库 |
+| 观测与测试 | Actuator, Prometheus, JMeter |
+| 前端与部署 | Vue, Element UI, Nginx, Docker Compose |
 
-> 微服务秒杀异步落库使用 **RocketMQ**；legacy 单体 `hm-dianping` 仍使用 Redis Stream（已 deprecated）。
+## 服务架构
 
-## 快速启动（微服务 — 默认）
+| 服务 | 端口 | 职责 |
+|---|---:|---|
+| Gateway | 9000 | 统一路由、JWT 鉴权、限流入口 |
+| User Service | 8081 | 登录、Token 刷新、签到、用户资料 |
+| Shop Service | 8082 | 店铺、店铺类型、GEO 附近店、缓存与 Bloom |
+| Voucher Service | 8083 | 优惠券、秒杀、订单、支付与核销 |
+| Social Service | 8084 | 笔记、关注、评论、通知 |
+| Search Service | 8085 | 搜索 BFF，聚合店铺与笔记结果 |
 
-详见 [docs/MICROSERVICES.md](docs/MICROSERVICES.md)。
+## 核心功能
 
-**推荐：一键启动**
+- 用户登录、JWT 双 Token、Redis 会话缓存、RBAC 角色权限。
+- 店铺浏览、附近店铺、店铺详情缓存、布隆过滤器防穿透。
+- UGC 笔记、点赞、关注、二级评论、消息通知。
+- 优惠券发放、秒杀下单、模拟支付、商户核销、订单状态流转。
+- 搜索 BFF 聚合店铺与笔记数据，支持 OpenFeign 跨服务查询。
+- BitMap 签到、连续签到奖励、HyperLogLog 店铺/笔记 UV 统计。
+
+## 项目亮点
+
+- 基于 Gateway 统一路由、鉴权和限流入口，结合 Nacos 注册发现与 OpenFeign 服务调用，实现多业务域服务解耦协作。
+- 基于 Redis 缓存、随机 TTL、空值缓存、逻辑过期和布隆过滤器治理缓存穿透、击穿与雪崩问题，并结合 GEO 支持附近店铺查询。
+- 基于 Lua 脚本完成秒杀库存预扣和一人一单校验，结合 Sentinel/Gateway 限流保护入口流量，并通过 RocketMQ 异步落库削峰。
+- 设计搜索 BFF 聚合店铺与笔记数据，将原串行 OpenFeign 查询优化为 CompletableFuture 并行聚合，并接入 Micrometer/Prometheus 观测搜索耗时、失败和降级次数。
+- 基于 Redis BitMap 实现按月签到与连续天数计算，结合 Redisson RedLock 和 SETNX 奖励标记保证奖励发放幂等；使用 HyperLogLog 低内存统计访问 UV。
+
+## 压测摘要
+
+本机 JMeter 非 GUI 模式测试结果：
+
+- mixed 混合链路：100 线程、120 秒、20 秒爬坡，整体 QPS 约 `1180.8`。
+- 搜索 A/B：同等吞吐压力下，P95 从 `27ms` 降至 `19ms`，P99 从 `310ms` 降至 `198ms`。
+- 秒杀专项：入口高并发请求主要被限流、频控和重复下单规则拦截；数据库最终有效订单未超过库存，验证无超卖和一人一单约束。
+
+## 快速启动
+
+### 一键启动
 
 ```powershell
-cd hmdp
 powershell -ExecutionPolicy Bypass -File scripts/start-all.ps1
 ```
 
@@ -32,119 +63,60 @@ powershell -ExecutionPolicy Bypass -File scripts/start-all.ps1
 # 中间件已运行，跳过 Docker 与编译
 powershell -ExecutionPolicy Bypass -File scripts/start-all.ps1 -SkipDocker -SkipBuild
 
-# 重启 Java + Nginx，保留 Docker 数据
+# 重启 Java 服务和 Nginx，保留 Docker 数据
 powershell -ExecutionPolicy Bypass -File scripts/start-all.ps1 -Restart
 ```
 
-停止全套环境：
+停止服务：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/stop-micro-services.ps1
 ```
 
-**分步启动（排障用）**
+### 分步启动
 
-```bash
-cd hmdp
-
-# 1. 全套中间件（Nacos / Sentinel / RocketMQ / MySQL / Redis×3）
+```powershell
 docker compose -f docker-compose.micro.yml up -d
-
-# 2. 编译
 mvn clean package -DskipTests
-
-# 3. 启动服务（Nacos 就绪后）
 powershell -ExecutionPolicy Bypass -File scripts/start-micro-services.ps1
-
-# 4. 前端 Nginx（/api → Gateway:9000）
-cd nginx-1.18.0 && nginx.exe
 ```
 
-| 组件 | 端口 |
-|------|------|
-| Nginx | 8080 |
-| Gateway | 9000 |
-| user / shop / voucher / social / search | 8081–8085 |
-| Nacos | 8848 |
-| MySQL | 3307 |
-| Redis ×3 | 16379–16381 |
+前端访问：
 
-访问：`http://localhost:8080`（前端） / `http://localhost:9000/shop-type/list`（API）
-
-## 全面自动化测试
-
-```powershell
-cd hmdp/scripts
-# 完整微服务验收（Docker + 编译 + 启服务 + Gateway 冒烟 + MQ 秒杀 E2E + RedLock）
-powershell -ExecutionPolicy Bypass -File .\verify-micro-full.ps1
-
-# 基础设施已就绪时跳过 Docker/编译
-powershell -ExecutionPolicy Bypass -File .\verify-micro-full.ps1 -SkipDocker -SkipBuild
-
-# 附加跑 legacy 单体 MockMvc（可选对照）
-powershell -ExecutionPolicy Bypass -File .\verify-micro-full.ps1 -SkipDocker -SkipBuild -IncludeLegacy
+```text
+http://localhost:8080
 ```
 
-Gateway 冒烟脚本单独运行（需服务已启动）：
+Gateway API：
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\http-smoke-micro.ps1
+```text
+http://localhost:9000
 ```
-
-JUnit 微服务集成测试（需 Gateway + 全套服务运行）：
-
-```powershell
-$env:MICRO_IT = "true"
-mvn test -pl hmdp-user-service -Dtest=MicroservicesIntegrationTest
-```
-
-## Legacy 单体（deprecated）
-
-[`hm-dianping`](hm-dianping/pom.xml) 为迁移对照用单体，**不再作为默认部署**：
-
-```bash
-docker compose up -d          # 仅 MySQL + Redis + 单体镜像
-cd hm-dianping && mvn spring-boot:run
-```
-
-单体自动化测试：`mvn test -pl hm-dianping -am`
 
 ## 测试账号
 
-| 手机号 | 角色 | 权限 |
-|--------|------|------|
-| 13686869696 | ADMIN | 全部写操作 |
-| 13838411438 | MERCHANT | 店铺/优惠券/上传 |
+| 手机号 | 角色 | 说明 |
+|---|---|---|
 | 13456789011 | USER | 普通用户 |
+| 13838411438 | MERCHANT | 商户 |
+| 13686869696 | ADMIN | 管理员 |
 
-验证码：调用 `/user/code` 后从 Redis `login:code:{phone}` 读取（开发环境）。
+默认密码：`123456`
 
-## 核心亮点
+## 自动化验证
 
-- JWT + Redis 双 Token（Access 15min + Refresh 7d 自动续期）
-- 秒杀 Lua 预扣 + **RocketMQ** 异步落库 + 通知事件
-- 企业级分布式锁（八种锁 + RedLock 三节点，见 [DISTRIBUTED_LOCK_GUIDE.md](docs/DISTRIBUTED_LOCK_GUIDE.md)）
-- 缓存穿透/击穿/雪崩 + Bloom Filter + HyperLogLog UV
-- RBAC（USER / MERCHANT / ADMIN）、Feign + Sentinel 限流熔断
+```powershell
+# Gateway 全链路冒烟
+powershell -ExecutionPolicy Bypass -File scripts/http-smoke-micro.ps1
 
-## 文档
+# 微服务集成测试
+$env:MICRO_IT = "true"
+mvn test -pl hmdp-user-service -Dtest=MicroservicesIntegrationTest
 
-### 学习 & 面试（微服务 — 推荐）
+# JMeter 正式压测入口
+powershell -ExecutionPolicy Bypass -File scripts/run-jmeter-load-test.ps1 -Mode mixed
+```
 
-- [docs/MICROSERVICES_STUDY_GUIDE.md](docs/MICROSERVICES_STUDY_GUIDE.md) — **总导航**：学习路径、面试演示脚本
-- [docs/MICROSERVICES.md](docs/MICROSERVICES.md) — 架构速览
-- [docs/MICROSERVICES_AUTH.md](docs/MICROSERVICES_AUTH.md) — Gateway 鉴权
-- [docs/MICROSERVICES_SECKILL.md](docs/MICROSERVICES_SECKILL.md) — 秒杀 + RocketMQ
-- [docs/MICROSERVICES_DATA_FEIGN.md](docs/MICROSERVICES_DATA_FEIGN.md) — 分库 + Feign + BFF
-- [docs/MICROSERVICES_VS_MONOLITH.md](docs/MICROSERVICES_VS_MONOLITH.md) — 单体对照
-- [docs/MICROSERVICES_INTERVIEW_QA.md](docs/MICROSERVICES_INTERVIEW_QA.md) — 面试题集
-- [docs/MICROSERVICES_MODULE_CHECKLIST.md](docs/MICROSERVICES_MODULE_CHECKLIST.md) — 源码勾选清单
-- [docs/RESUME_PROJECT.md](docs/RESUME_PROJECT.md) — **简历项目介绍**（精简/标准版）
+## 仓库说明
 
-### 专题 & 测试
-
-- [docs/DISTRIBUTED_LOCK_GUIDE.md](docs/DISTRIBUTED_LOCK_GUIDE.md) — 分布式锁
-- [docs/BLOOM_FILTER_GUIDE.md](docs/BLOOM_FILTER_GUIDE.md) — 布隆过滤器
-- [docs/MANUAL_TEST.md](docs/MANUAL_TEST.md) — 手动测试（含微服务 API 基址）
-- [docs/LOAD_TEST.md](docs/LOAD_TEST.md) — 秒杀压测
-- [ARCHITECTURE.md](ARCHITECTURE.md) — legacy 单体架构说明
+本分支用于作品集展示，保留项目源码、前端页面、启动脚本、Docker 编排和自动化验证入口；内部 Maven 模块名、Java 包名、数据库名与服务名保持稳定，以保证项目可直接构建和运行。

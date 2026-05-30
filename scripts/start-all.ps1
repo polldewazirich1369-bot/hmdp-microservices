@@ -1,4 +1,4 @@
-# One-click startup: Docker infra + optional build + microservices + Nginx frontend.
+﻿# One-click startup: Docker infra + optional build + microservices + Nginx frontend.
 # Usage: powershell -ExecutionPolicy Bypass -File scripts/start-all.ps1
 param(
     [switch]$SkipDocker,
@@ -168,7 +168,7 @@ Write-Host "  OK GET /shop-type/list" -ForegroundColor Green
 
 Write-Host ""
 Write-Host "========================================" -ForegroundColor Green
-Write-Host "  hmdp started successfully" -ForegroundColor Green
+Write-Host "  life-platform started successfully" -ForegroundColor Green
 Write-Host "========================================" -ForegroundColor Green
 Write-Host "  Frontend : http://localhost:8080"
 Write-Host "  API      : http://localhost:8080/api"
