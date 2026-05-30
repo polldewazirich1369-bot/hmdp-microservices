@@ -391,7 +391,7 @@
 2. 改进方案？ → **答**：本地消息表定时重发，或者 RocketMQ 事务消息。
 
 **本项目实现**：`scripts/http-smoke-micro.ps1` 中 `Reset-SeckillRedis`  
-**可主动提的 trade-off**：诚实说教学项目用脚本兜底。
+**可主动提的 trade-off**：诚实说明本地开发环境用脚本兜底，生产应改成 Outbox 或事务消息。
 
 ---
 
@@ -650,8 +650,8 @@
 **口述参考（约 30 秒）**：签到成功会更新连续天数，达到阈值比如 7 天，就给 `tb_user_info` 加积分。规则现在写在代码常量里，也可以挪到配置中心。
 
 **深挖追问链**：
-1. 积分用途？ → **答**：教学项目主要是展示字段，以后可以扩展成兑券。
-2. 并发签到？ → **答**：用户级锁或者 DB 唯一约束 (userId, date)，防同一天签两次。
+1. 积分用途？ → **答**：当前用于用户激励展示，后续可以扩展成兑券、等级权益或商户活动门槛。
+2. 并发奖励？ → **答**：签到本身写 Redis BitMap，连续 7 天发积分时用 RedLock 加奖励键 `SETNX`，避免同一个月重复发放。
 
 **本项目实现**：`UserServiceImpl.sign`、user 域库  
 **可主动提的 trade-off**：高并发签到可 Redis 原子 + 异步写 DB。
@@ -670,7 +670,7 @@
 
 **深挖追问链**：
 1. 和单节点 Redisson 锁区别？ → **答**：单节点挂了可能锁丢了；RedLock 容错好一点，不过学术界也有争议，面试里我会说我知道争议。
-2. 哪些场景用 RedLock？ → **答**：订单消费、签到奖励这种写路径；读多的场景用简单锁或者 READ 类型就行。
+2. 哪些场景用 RedLock？ → **答**：本项目主要用于连续 7 天签到发积分这种奖励幂等路径；秒杀订单消费走消费锁、MultiLock 和 DB 幂等校验，不硬套 RedLock。
 
 **本项目实现**：`hmdp-common/lock/`、[DISTRIBUTED_LOCK_GUIDE.md](./DISTRIBUTED_LOCK_GUIDE.md)  
 **可主动提的 trade-off**：Martin vs Antirez 争论，面试可说「了解争议，生产按公司规范选型」。
@@ -681,7 +681,7 @@
 
 **面试官意图**：锁模板设计。
 
-**口述参考（约 30 秒）**：我在 common 里封装了多种锁类型，REENTRANT、FAIR、READ、WRITE、RED_LOCK 这些，用 `@DistributedLock` 注解加 AOP，按场景选。比如秒杀消费用 RED_LOCK，Bloom rebuild 用 FAIR。
+**口述参考（约 30 秒）**：我在 common 里封装了多种锁类型，REENTRANT、FAIR、READ、WRITE、RED_LOCK 这些，用 `@DistributedLock` 注解加 AOP 或 `DistributedLockTemplate` 按场景选。比如连续签到奖励用 RED_LOCK，秒杀消费用 REENTRANT/MultiLock，Bloom rebuild 用 FAIR。
 
 **深挖追问链**：
 1. 读锁写锁场景？ → **答**：缓存 rebuild 多读少写，可以用 READ/WRITE，看具体实现。
@@ -696,11 +696,11 @@
 
 **面试官意图**：BFF 模式。
 
-**口述参考（约 30 秒）**：用户搜 `GET /search?q=`，打到 search-service，它自己不连库，Feign 调 shop 的 `searchByName` 和 social 的 `searchByKeyword`，拼成 `SearchResultVO` 返回。下游挂了 Fallback 返回空列表，别把整个搜索搞挂。
+**口述参考（约 30 秒）**：用户搜 `GET /search?q=`，打到 search-service，它自己不连库，通过 OpenFeign 调 shop 的 `searchByName` 和 social 的 `searchByKeyword`，再拼成 `SearchResultVO` 返回。现在这两个下游查询已经从串行改成 CompletableFuture 并行聚合，并接了 Micrometer/Prometheus 统计耗时、失败和降级次数。
 
 **深挖追问链**：
 1. 为什么不在 Gateway 聚合？ → **答**：Gateway 应该保持「路由、鉴权、限流」这种基础设施职责，业务编排放 BFF。
-2. 性能瓶颈？ → **答**：现在是同步 Feign 两次，RT 会叠加；可以改成 CompletableFuture 并行，我也能主动提这个优化。
+2. 优化效果？ → **答**：本机 JMeter A/B 压测，100 线程、120 秒、240 QPS 目标吞吐下，P95 从 27ms 降到 19ms，P99 从 310ms 降到 198ms；这是同吞吐压力下延迟下降，不是生产极限 QPS。
 
 **本项目实现**：`SearchServiceImpl`、无 DB 配置  
 **可主动提的 trade-off**：关键词 LIKE 全表扫，必须上 ES。

@@ -30,15 +30,16 @@ Java 17、Spring Boot、Spring Cloud Gateway、Nacos、OpenFeign、Sentinel、Ro
 - **微服务架构**：Gateway + 5 域服务（用户/店铺/券订单/社交/搜索），Nacos 注册发现，Feign 跨服务调用，MySQL 按域分库；search 无库 BFF 聚合搜索。
 - **认证与权限**：Gateway 边缘 JWT 鉴权，双 Token + Redis 会话，RBAC 三级角色，Header 透传用户上下文。
 - **店铺与读性能**：缓存四件套（穿透/击穿/雪崩/预热）+ Bloom 三域防穿透，GEO 附近店，定时 rebuild 与运维接口。
-- **秒杀与订单**：Lua 原子扣库存 + 分层限流 + Sentinel，RocketMQ 异步落库，RedLock 幂等；券状态机、15 分钟超时释库存，商户核销与模拟支付。
+- **秒杀与订单**：Lua 原子扣库存 + 分层限流 + Sentinel，RocketMQ 异步落库，消费锁/MultiLock + DB 幂等校验；券状态机、15 分钟超时释库存，商户核销与模拟支付。
 - **社交与内容**：笔记 CRUD、Feed 推模式、点赞/关注、二级评论；秒杀成功经 MQ 跨服务推送通知。
-- **用户与统计**：签到 BitMap 连续奖励、HyperLogLog 店铺/笔记 UV；TraceId + Actuator/Prometheus 可观测。
+- **用户与统计**：签到 BitMap 连续奖励、RedLock 签到奖励幂等、HyperLogLog 店铺/笔记 UV；TraceId + Actuator/Prometheus 可观测。
 
 ### 优化结果
 
 - 请求链路 Nginx → Gateway → Nacos 负载均衡 → 域服务，鉴权与路由集中治理，各域可独立部署。
 - 秒杀同步路径仅 Lua 扣库存返回 orderId，写库与通知异步解耦，降低入口延迟。
-- Bloom + 缓存策略拦截非法 ID、缓解热点读；RedLock 保障订单消费与签到写操作幂等。
+- Bloom + 缓存策略拦截非法 ID、缓解热点读；RedLock 保障连续签到奖励幂等，订单链路通过消费锁、MultiLock 与 DB 校验避免重复落库。
+- search BFF 串行 Feign 聚合优化为 CompletableFuture 并行聚合，本机 JMeter A/B 压测下 P95 从 27ms 降至 19ms、P99 从 310ms 降至 198ms。
 - 全链路冒烟 22 项 HTTP 断言及 JUnit 集成测试通过，Docker 一键启停中间件，联调可重复验收。
 
 ---
@@ -51,9 +52,9 @@ Java 17、Spring Boot、Spring Cloud Gateway、Nacos、OpenFeign、Sentinel、Ro
 
 **技术栈**：Spring Boot、Spring Cloud Gateway、Nacos、OpenFeign、Sentinel、RocketMQ、Redis/Redisson、MySQL、Vue、Docker。
 
-**解决方法**：采用 Gateway + 5 域服务与 MySQL 分库；Gateway 双 Token + RBAC 统一鉴权；Redis 缓存四件套与 Bloom 三域防穿透、GEO 附近店；Lua + Sentinel 分层限流 + RocketMQ 异步落库实现秒杀削峰；笔记 Feed/二级评论与 MQ 跨服务通知；BitMap 签到与 HyperLogLog UV、商户核销；RedLock 幂等与 search BFF Feign 聚合。
+**解决方法**：采用 Gateway + 5 域服务与 MySQL 分库；Gateway 双 Token + RBAC 统一鉴权；Redis 缓存四件套与 Bloom 三域防穿透、GEO 附近店；Lua + Sentinel 分层限流 + RocketMQ 异步落库实现秒杀削峰；笔记 Feed/二级评论与 MQ 跨服务通知；BitMap 签到、RedLock 签到奖励幂等、HyperLogLog UV 与商户发券/核销；search BFF 通过 OpenFeign 聚合店铺和笔记，并使用 CompletableFuture 并行优化。
 
-**优化结果**：鉴权路由集中治理，秒杀与写库解耦；缓存与锁保障幂等；冒烟 22 项 + 集成测试覆盖全链路，Docker 一键启停。
+**优化结果**：鉴权路由集中治理，秒杀与写库解耦；缓存与锁保障幂等；本机 JMeter 搜索 A/B 压测下，P95 从 27ms 降至 19ms、P99 从 310ms 降至 198ms；冒烟 22 项 + 集成测试覆盖全链路，Docker 一键启停。
 
 ---
 
@@ -72,9 +73,9 @@ Java 17、Spring Boot、Spring Cloud Gateway、Nacos、OpenFeign、Sentinel、Ro
 - **店铺读性能与防穿透：** 基于 Redis 实现缓存四件套（预热、随机 TTL、逻辑过期、空值缓存），结合 Bloom 过滤店铺/笔记/券三域非法 ID，并支持 GEO 附近店与定时 rebuild，缓解穿透、击穿与雪崩风险。
 - **秒杀与订单闭环：** 基于 Lua 脚本原子预扣库存与一人一单校验，结合 Gateway/Sentinel 分层限流与 RocketMQ 异步落库，配合订单状态机与超时释库存，将同步路径收敛为「扣库存 + 返回 orderId」，写库削峰解耦。
 - **社交与跨服务通知：** 实现笔记 Feed、点赞、关注与二级评论；秒杀成功后由券服务发 MQ、社交服务消费并写入通知，完成跨域最终一致的消息触达。
-- **签到激励与 UV 统计：** 采用 Redis BitMap 实现连续签到奖励，基于 HyperLogLog 统计店铺/笔记 UV；商户侧支持发券、核销与订单校验，形成券务业务闭环。
-- **分布式锁与搜索聚合：** 基于 Redisson RedLock 保障订单消费、签到等写操作幂等；search 服务无库，通过 Feign 聚合店铺与笔记实现搜索 BFF。
-- **工程化验收（篇幅紧可删）：** 编写 Gateway 全链路冒烟脚本与 `MICRO_IT` 集成测试，Docker Compose 一键启停中间件，保障微服务联调可重复验收。
+- **签到激励、UV 与券务闭环：** 使用 Redis BitMap 按月记录用户签到并计算连续天数，连续 7 天触发积分奖励，配合 RedLock 与奖励键 `SETNX` 保证奖励幂等；基于 HyperLogLog 统计店铺/笔记 UV，商户侧支持发券、支付后核销与订单状态流转，形成券务闭环。
+- **搜索聚合与性能优化：** 设计无库 search BFF，通过 OpenFeign 聚合店铺与笔记搜索结果，并将 shop/blog 串行查询优化为 CompletableFuture 并行聚合；接入 Micrometer/Prometheus 统计搜索耗时、失败和降级次数，本机 JMeter A/B 压测下 P95 从 27ms 降至 19ms、P99 从 310ms 降至 198ms。
+- **工程化验收（篇幅紧可删）：** 编写 Gateway 全链路冒烟脚本与 `MICRO_IT` 集成测试，覆盖健康检查、鉴权、搜索、商户发券、秒杀下单、MQ 通知等链路；Docker Compose 一键启停中间件，保障微服务联调可重复验收。
 
 **项目亮点（写法二：采用/基于起句，版面紧时 6 条）**：
 
@@ -82,8 +83,8 @@ Java 17、Spring Boot、Spring Cloud Gateway、Nacos、OpenFeign、Sentinel、Ro
 - 基于 **Redis 缓存四件套 + Bloom 三域过滤器** 治理热点读与恶意 ID 查询，配合 GEO 附近店、启动预热与定时 rebuild，降低缓存穿透、击穿与雪崩对店铺域的影响。
 - 基于 **Lua 原子扣库存** 与 **Sentinel 入口/资源双层限流**，结合 **RocketMQ** 将订单异步落库，实现秒杀削峰，并通过状态机与超时任务释放未支付库存，避免超卖。
 - 实现笔记 **Feed、点赞、关注、二级评论** 等社交能力；下单成功后经 **MQ 事件** 驱动社交服务推送通知，完成券域与社交域解耦协作。
-- 采用 **BitMap** 实现连续签到奖励，利用 **HyperLogLog** 低内存统计 UV；商户端完成发券、核销与订单状态流转，覆盖本地生活券务闭环。
-- 结合 **RedLock** 保障高并发写路径幂等，独立 **search BFF** 经 Feign 聚合多域数据；配套全链路 HTTP 冒烟与集成测试，提升交付可信度。
+- 采用 **BitMap** 记录按月签到并计算连续天数，连续 7 天发放积分时通过 **RedLock + SETNX 奖励键** 保证幂等；利用 **HyperLogLog** 低内存统计店铺/笔记 UV，商户端完成发券、支付后核销与订单状态流转。
+- 设计独立 **search BFF**，通过 OpenFeign 聚合店铺与笔记数据，并用 **CompletableFuture** 将串行查询优化为并行聚合；本机 JMeter A/B 压测下 P95 从 27ms 降至 19ms、P99 从 310ms 降至 198ms，配套 HTTP 冒烟与集成测试提升交付可信度。
 
 ---
 
